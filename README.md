@@ -20,6 +20,7 @@ The installer works offline and targets Windows 7 and later. Steam and the game 
 - **Display and timing.** Adaptive camera and interface framing, adjusted in-engine cutscenes, high-refresh frame pacing, and native fullscreen, borderless, windowed, and VSync settings.
 - **Spatial sound.** Geometry-based wall occlusion and paths through openings for voices and environmental audio, plus reflections that change between interiors and outdoor areas.
 - **Sound menu.** Master, music, effects, and cutscene volume. Dynamic Volume adjusts the balance in real time and transitions smoothly as dialogue and action change.
+- **Languages menu.** Select English, German, French, Spanish, Italian, Japanese, Traditional Chinese, or Simplified Chinese from Options. Confirm to apply the language in the current session, or toggle subtitles separately. A change made from the main menu reloads the title screen within the same game process.
 - **Controls and Extras.** Controller aim sensitivity, press-to-sprint, reload without aiming, keyboard item flipping, selected visual tweaks, the GameCube knife sound, and an option to quiet Ashley's armor.
 
 ## Verify, repair, or remove

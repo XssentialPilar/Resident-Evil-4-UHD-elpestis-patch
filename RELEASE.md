@@ -1,18 +1,19 @@
-# Elpestis Patch v1.0.2
+# Elpestis Patch v1.0.3
 
-Room transition fix for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
+In-game language and subtitle settings for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
 
 ## Download and install
 
-1. Run **Elpestis-Patch-v1.0.2-Windows.exe**.
-2. Close the game, run the installer, and select your language.
+1. Close the game.
+2. Run **Elpestis-Patch-v1.0.3-Windows.exe** and select the installer language.
 3. Select the Steam game folder and choose **Install or repair the patch**.
 4. Launch Resident Evil 4 from Steam after setup completes.
 
 ## Changes
 
-- Keeps room transitions and their entry scenes on the game's native timing. This fixes the stall after entering the village from the opening area at high frame rates.
-- Resumes the configured frame cadence when control returns to Leon.
+- Open **Options → Languages** to choose any of the eight installed game languages. Confirm to apply the selection during the current session. From the main menu this reloads the title screen.
+- Toggle the game's native subtitles independently of the selected language. Both preferences are stored in `Bin32/dinput8.ini`.
+- Includes the v1.0.2 timing fix for high-frame-rate room transitions, including the first village entrance.
 - Supports upgrading older Elpestis installations with or without a restore point. Setup continues to operate offline in 12 languages.
 
 ## Requirements

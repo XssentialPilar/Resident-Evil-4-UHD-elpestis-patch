@@ -1,4 +1,5 @@
 #include "extras.h"
+#include "language-options.h"
 #include "native-options.h"
 #include <algorithm>
 #include <cstdint>
@@ -36,8 +37,8 @@ constexpr unsigned languageOffset = 8;
 constexpr DWORD subtitleAddress = 0x4024b4;
 constexpr DWORD optionsStateAddress = 0xc7987c;
 constexpr DWORD parentSelectionAddress = 0xc7a00c;
-constexpr unsigned extrasRow = 4, soundRow = 5;
-constexpr BYTE extrasPage = 5, soundPage = 6;
+constexpr unsigned extrasRow = 4, soundRow = 5, languageRow = 6;
+constexpr BYTE extrasPage = 5, soundPage = 6, languagePage = 7;
 constexpr unsigned selectedOffset = 0x160;
 constexpr unsigned scrollOffset = 0x168;
 constexpr unsigned repeatOffset = 0x178;
@@ -51,6 +52,7 @@ wchar_t iniPath[MAX_PATH];
 wchar_t eventPath[MAX_PATH];
 bool firstFrame, saveFailed;
 unsigned stockControlRows;
+unsigned languageChoice;
 
 void writeLog(HANDLE file, const char* line)
 {
@@ -155,7 +157,7 @@ struct Hook {
     BYTE opcode = 0xe9;
     unsigned absoluteOperand = 0;
 };
-constexpr Hook hooks[] = {
+const Hook hooks[] = {
     {0x62a60d, 5, {0xe8, 0x37, 0xd0, 0xdd, 0xff}, shimPickup, 0xe8},
     {0x632b69, 5, {0xe8, 0xb2, 0xfa, 0xff, 0xff}, shimFilter, 0xe8},
     {0x937243, 6, {0x8b, 0x15, 0x1c, 0xd6, 0x0e, 0x01}, shimSharp, 0xe8, 2},
@@ -196,6 +198,15 @@ constexpr Hook hooks[] = {
     {0x94b810, 5, {0xa3, 0x30, 0xcb, 0x0e, 1}, shimStartWindow, 0xe9, 1},
     {0x40ec7d, 5, {0xe9, 0x9e, 0xb6, 0x52, 0}, shimDisplayReset},
     {0x93a243, 6, {0xff, 0x15, 0xb4, 0x0b, 0x71, 1}, shimMoveWindow, 0xe8, 2},
+    {0x405592, 5, {0xe9, 0x19, 0x34, 0x31, 0x00}, reinterpret_cast<Shim>(initGameLanguage)},
+    {0x65510a, 5, {0xe8, 0xcc, 0x2e, 0xdb, 0xff}, updateGameLanguage, 0xe8},
+    {0x401f78, 5, {0xe9, 0x13, 0x47, 0x31, 0x00}, reinterpret_cast<Shim>(setMessageLanguage)},
+    {0x403b75, 5, {0xe9, 0x76, 0x19, 0x02, 0x00}, reinterpret_cast<Shim>(lookupGameLanguage)},
+    {0x4036d4, 5, {0xe9, 0xc7, 0x6d, 0x53, 0x00}, reinterpret_cast<Shim>(setNativeSubtitles)},
+    {0x4088c3, 5, {0xe9, 0xb8, 0x1b, 0x2a, 0x00}, reinterpret_cast<Shim>(resourceLanguage)},
+    {0x6d7ef3, 5, {0xe8, 0xf0, 0x39, 0xd3, 0xff}, reinterpret_cast<Shim>(loadLanguageTexture), 0xe8},
+    {0x6d8026, 5, {0xe8, 0xbd, 0x38, 0xd3, 0xff}, reinterpret_cast<Shim>(loadLanguageTexture), 0xe8},
+    {0x6d8379, 5, {0xe8, 0x6a, 0x35, 0xd3, 0xff}, reinterpret_cast<Shim>(loadLanguageTexture), 0xe8},
 };
 
 struct Edit {
@@ -346,10 +357,13 @@ extern "C" void extrasAppendRow()
     const auto append = function<void (__thiscall*)(BYTE*, const char*, int)>(0x407851);
     append(menu, extraLabels(language()).title, 1);
     append(menu, soundLabels(language()).title, 1);
+    append(menu, languageLabels(language()).title, 1);
 }
 
 extern "C" const char* extrasEntranceHint(unsigned row)
 {
+    if (row == languageRow)
+        return languageLabels(language()).entranceHint;
     return row == soundRow ? soundLabels(language()).entranceHint : extraLabels(language()).entranceHint;
 }
 
@@ -362,12 +376,15 @@ extern "C" void extrasEnter(unsigned row)
     field<unsigned>(menu, selectedOffset) = 0;
     field<unsigned>(menu, scrollOffset) = 0;
     field<float>(menu, repeatOffset) = 0;
-    const BYTE page = row == soundRow ? soundPage : extrasPage;
+    const BYTE page = row == languageRow ? languagePage : row == soundRow ? soundPage : extrasPage;
     global<WORD>(optionsStateAddress) = static_cast<WORD>((page << 8) | 1);
     firstFrame = true;
     saveFailed = false;
+    if (page == languagePage)
+        languageChoice = languageIndex(language());
     sound(0x34);
-    logEvent("Native Options > ", page == soundPage ? "Sound opened" : "Extras opened");
+    logEvent("Native Options > ", page == languagePage ? "Languages opened" :
+                                 page == soundPage ? "Sound opened" : "Extras opened");
 }
 
 extern "C" void extrasFrame(BYTE* state)
@@ -376,19 +393,24 @@ extern "C" void extrasFrame(BYTE* state)
     if (!menu)
         return;
     const bool isSound = state[1] == soundPage;
+    const bool isLanguage = state[1] == languagePage;
     const bool dynamic = isSound && dynamicVolumeEnabled();
-    const unsigned rows = isSound ? dynamic ? 1 : volumeCount + 1 : extrasCount;
+    const unsigned rows = isLanguage ? 2 : isSound ? dynamic ? 1 : volumeCount + 1 : extrasCount;
     const ExtraLabels& text = extraLabels(language());
     const SoundLabels& audio = soundLabels(language());
+    const LanguageLabels& languages = languageLabels(language());
     using Setup = void (__thiscall*)(BYTE*, int, int, int, int, int, int);
     function<Setup>(0x4028e2)(menu, 120, 1, 640, 5, 20, 7);
-    centered(menu, isSound ? audio.title : text.title, 39.f, .53f);
+    centered(menu, isLanguage ? languages.title : isSound ? audio.title : text.title, 39.f, .53f);
 
     const LONG mask = settingsMask();
     using Row = void (__thiscall*)(BYTE*, const char*, const char*, float, int, int);
     const auto row = function<Row>(0x4013ca);
     char levels[volumeCount][5]{};
-    if (isSound) {
+    if (isLanguage) {
+        row(menu, languages.language, languages.names[languageChoice], 0.f, 1, 1);
+        row(menu, languages.subtitles, subtitlesEnabled() ? text.on : text.off, 0.f, 1, 1);
+    } else if (isSound) {
         if (!dynamic) {
             for (unsigned i = 0; i < volumeCount; ++i) {
                 std::snprintf(levels[i], sizeof levels[i], "%d%%", volumeOption(i));
@@ -404,10 +426,16 @@ extern "C" void extrasFrame(BYTE* state)
     const unsigned selection = selected(menu, rows);
     const char* hint = isSound ? dynamic || selection == volumeCount ? audio.dynamicHint : audio.hints[selection]
                                : text.hints[selection];
+    if (isLanguage) {
+        hint = selection ? languages.subtitlesHint
+                         : languageAtTitle() ? languages.titleLanguageHint : languages.languageHint;
+        if (!selection && languageChangeFailed())
+            hint = languages.loadError;
+    }
     if (saveFailed)
         hint = text.saveError;
     function<void (__thiscall*)(BYTE*, const char*)>(subtitleAddress)(menu, hint);
-    if (!isSound)
+    if (!isSound && !isLanguage)
         function<void (__thiscall*)(BYTE*)>(0x40c80b)(menu);
     // The native footer updates the selected row and converts mouse clicks to menu input.
     function<void (__thiscall*)(BYTE*, int, int)>(0x40aa2e)(menu, 1, 0);
@@ -418,7 +446,7 @@ extern "C" void extrasFrame(BYTE* state)
     using Back = int (__cdecl*)(DWORD, DWORD, DWORD, DWORD);
     if (function<Back>(0x4065c3)(0x40000000, 0, 0x40000000, 0x2000)) {
         reinterpret_cast<void (__cdecl*)(BYTE*)>(address(0x740320))(state);
-        const unsigned parentRow = isSound ? soundRow : extrasRow;
+        const unsigned parentRow = isLanguage ? languageRow : isSound ? soundRow : extrasRow;
         global<DWORD>(parentSelectionAddress) = parentRow;
         field<unsigned>(menu, selectedOffset) = parentRow;
         field<unsigned>(menu, scrollOffset) = 0;
@@ -435,6 +463,27 @@ extern "C" void extrasFrame(BYTE* state)
 
     const unsigned current = selected(menu, rows);
     const DWORD direction = (pressed | global<DWORD>(inputRepeated)) & (left | right);
+    if (isLanguage) {
+        const DWORD step = pressed & (left | right);
+        if (current == 0) {
+            if (step == left || step == right) {
+                const unsigned count = gameLanguages.size();
+                languageChoice = (languageChoice + (step == right ? 1 : count - 1)) % count;
+                sound(0x35);
+            } else if (!step && (pressed & confirm)) {
+                requestGameLanguage(gameLanguages[languageChoice]);
+                sound(0x35);
+            }
+        } else if (step == left || step == right || (!step && (pressed & confirm))) {
+            const bool enabled = step ? step == right : !subtitlesEnabled();
+            if (enabled != subtitlesEnabled()) {
+                saveFailed = !saveSubtitles(enabled);
+                if (!saveFailed)
+                    sound(0x35);
+            }
+        }
+        return;
+    }
     if (isSound) {
         if (dynamic || current == volumeCount) {
             if (direction == left || direction == right || (!direction && (pressed & confirm))) {
@@ -518,6 +567,7 @@ bool installExtras(BYTE* image, const wchar_t* ini, HANDLE status)
     setAddresses();
     initVolumeOptions(image, iniPath);
     initNativeOptions(image, iniPath);
+    initLanguageOptions(image, iniPath);
     InterlockedExchange(&extrasMask, mask);
 
     size_t writable = 0;
@@ -548,6 +598,6 @@ bool installExtras(BYTE* image, const wchar_t* ini, HANDLE status)
         writeLog(status, extrasSettings[i].name);
         writeLog(status, "\r\n");
     }
-    writeLog(status, "Native Options > Extras and Sound installed.\r\n");
+    writeLog(status, "Native Options > Extras, Sound and Languages installed.\r\n");
     return true;
 }

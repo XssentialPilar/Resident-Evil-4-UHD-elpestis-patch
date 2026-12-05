@@ -1,4 +1,5 @@
 #include "extras.h"
+#include "language-options.h"
 #include "native-options.h"
 #include "volume-mix.h"
 #include <cstdio>
@@ -40,6 +41,9 @@ BYTE player[0x7dc]{}, weaponHolder[0x38]{};
 void* weaponMethods[20]{};
 void** weapon = weaponMethods;
 bool back;
+bool validDictionary = true;
+unsigned loadedFonts, reloadedOptions, closedOptions;
+BYTE messageLanguage;
 
 BYTE* at(DWORD address)
 {
@@ -131,6 +135,27 @@ void __cdecl setVsync(int value)
     use<DWORD>(at(0x10bdd34)) = value ? 1 : 0x80000000;
 }
 const char* __thiscall lookup(BYTE*, const char* key) { return key; }
+const char* __thiscall menuLookup(void* database, const char* key)
+{
+    return database == at(0xc50170) ? key : "Translated";
+}
+DWORD __cdecl loadTexture(const char* path, int, int, void*, void*, void*, void*)
+{
+    return std::strcmp(path, "Title\\jpn_press_Start.fix") == 0;
+}
+char __thiscall loadDictionary(void** database, const char*)
+{
+    if (validDictionary)
+        database[0] = database;
+    return validDictionary;
+}
+void __thiscall messageSetLanguage(BYTE*, BYTE id) { messageLanguage = id; }
+bool __thiscall loadFont(BYTE*, short, short, const char*, BYTE) { ++loadedFonts; return true; }
+void __thiscall loadSystemFont(BYTE*) { ++loadedFonts; }
+void __thiscall startupFonts(BYTE*) { messageLanguage = systemSave[8]; }
+void __cdecl postPresent() {}
+void __cdecl reloadOptions() { ++reloadedOptions; }
+void __thiscall closeOptions(BYTE*) { ++closedOptions; }
 BOOL __cdecl aimOriginal() { return FALSE; }
 bool __cdecl reloadOriginal() { return false; }
 bool __thiscall weaponCanReload(const BYTE*) { return canReload; }
@@ -196,8 +221,13 @@ int wmain(int argc, wchar_t** argv)
     load(file);
 
     wchar_t folder[MAX_PATH], ini[MAX_PATH];
-    check(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"re4", 0, ini),
-          "Create a temporary settings file");
+    check(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"re4", 0, ini) && DeleteFileW(ini),
+          "Reserve a temporary game directory");
+    const std::filesystem::path testDirectory(ini);
+    const auto iniFile = testDirectory / L"Bin32" / L"dinput8.ini";
+    check(iniFile.native().size() < std::size(ini), "Temporary settings path fits");
+    std::filesystem::create_directories(iniFile.parent_path());
+    std::wcscpy(ini, iniFile.c_str());
     check(installExtras(image, ini, INVALID_HANDLE_VALUE), "Install on the re-based image");
     use<BYTE*>(at(0xc66cec)) = menu;
     use<BYTE*>(at(0xc06f3c)) = work;
@@ -222,7 +252,7 @@ int wmain(int argc, wchar_t** argv)
     stub<resetDisplay>(0x93a320);
     stub<setFullscreen>(0x403d73);
     stub<setVsync>(0x93a7c0);
-    stub<lookup>(0x403b75);
+    stub<lookup>(0x4254f0);
     stub<aimOriginal>(0x682ef0);
     stub<reloadOriginal>(0x67c9a0);
     stub<originalPickup>(0x407649);
@@ -253,13 +283,16 @@ int wmain(int argc, wchar_t** argv)
     };
     constexpr const char* enabledValues[]{"オン", "ON", "ON", "EIN", "OUI", "SÍ", "開", "开", "SÌ"};
     constexpr const char* disabledValues[]{"オフ", "OFF", "OFF", "AUS", "NON", "NO", "關", "关", "NO"};
+    constexpr const char* languageTitles[]{"言語設定", "LANGUAGES", "LANGUAGES", "SPRACHEN", "LANGUES",
+                                           "IDIOMAS", "語言設定", "语言设置", "LINGUE"};
     for (unsigned locale = 0; locale < std::size(headings); ++locale) {
         systemSave[8] = static_cast<BYTE>(locale);
         use<unsigned>(menu + 0x16c) = 4;
         rows.clear();
         extrasAppendRow();
-        check(rows.size() == 2 && std::strcmp(rows[0], headings[locale]) == 0 &&
-              std::strcmp(rows[1], soundTitles[locale]) == 0, "Translated Options entries");
+        check(rows.size() == 3 && std::strcmp(rows[0], headings[locale]) == 0 &&
+              std::strcmp(rows[1], soundTitles[locale]) == 0 && std::strcmp(rows[2], languageTitles[locale]) == 0,
+              "Translated Options entries");
         check(std::strlen(extrasEntranceHint(4)) > 5 && std::strlen(extrasEntranceHint(5)) > 5,
               "Localized entry hints");
         extrasEnter(4);
@@ -280,6 +313,13 @@ int wmain(int argc, wchar_t** argv)
               std::strcmp(heading, soundTitles[locale]) == 0 &&
               std::strcmp(rows.back(), dynamicNames[locale]) == 0, "Sound and dynamic setting are localized");
 
+        extrasEnter(6);
+        extrasFrame(state);
+        check(state[1] == 7 && rows.size() == 2 && !std::strcmp(heading, languageTitles[locale]) &&
+              std::strlen(languageLabels(locale).subtitlesHint) > 5, "Language and subtitle rows are localized");
+        for (unsigned id : gameLanguages)
+            check(*languageLabels(locale).names[languageIndex(id)] != '\0', "All locale names are available");
+
         rows.clear();
         values.clear();
         selectedRow = 0;
@@ -298,6 +338,106 @@ int wmain(int argc, wchar_t** argv)
               *nativeControlHint(nullptr, 1, nullptr) == '\0',
               "Controls preserves stock hints and handles a missing hint safely");
     }
+    for (const wchar_t* filename : {L"text/JAPANESE_WIN32.dct", L"text/ITALIAN_WIN32.dct",
+                                    L"SS/jpn/title.dat.lfs", L"SS/jpn/option.dat.lfs",
+                                    L"SS/ita/title.dat.lfs", L"SS/ita/option.dat.lfs",
+                                    L"Font/common_j.fnt.lfs", L"Font/system_j.fnt.lfs", L"Font/common_p.fnt.lfs"}) {
+        const auto path = testDirectory / L"BIO4" / filename;
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path).put(' ');
+    }
+    stub<postPresent>(0x407fdb);
+    stub<loadDictionary>(0x4263f0);
+    stub<menuLookup>(0x4254f0);
+    stub<startupFonts>(0x7189b0);
+    stub<messageSetLanguage>(0x716690);
+    stub<loadFont>(0x716820);
+    stub<loadSystemFont>(0x716e20);
+    stub<reloadOptions>(0x6ad2e0);
+    stub<closeOptions>(0x740260);
+    stub<loadTexture>(0x40b8e8);
+    use<void*>(at(0xc5016c)) = at(0xc50170);
+    use<BYTE>(at(0xc79a99)) = 1;
+    systemSave[8] = 5;
+    extrasEnter(6);
+    pressed = confirm;
+    extrasFrame(state);
+    pressed = right;
+    extrasFrame(state);
+    extrasFrame(state);
+    check(systemSave[8] == 5 && values[0] == "ITALIANO", "Preview has no effect on the active language");
+    // Go back one selection so the confirmation applies Italian.
+    pressed = left;
+    extrasFrame(state);
+    pressed = confirm;
+    extrasFrame(state);
+    check(systemSave[8] == 5, "Resource reload is scheduled after the frame");
+    const auto present = reinterpret_cast<void (*)()>(at(0x65510a));
+    *at(0x65510f) = 0xc3;
+    FlushInstructionCache(GetCurrentProcess(), image, 0x1388000);
+    present();
+    check(systemSave[8] == 8 && messageLanguage == 8 && work[0x4fa3] == 1 && !loadedFonts,
+          "A Latin language switch updates messages and preserves the gameplay variant");
+    auto localized = reinterpret_cast<const char* (__thiscall*)(void*, const char*)>(at(0x403b75));
+    check(std::strcmp(localized(at(0xc50170), "original text"), "Translated") == 0,
+          "Native shared text queries use the new dictionary");
+    check(GetPrivateProfileIntW(L"LANGUAGE", L"GameLanguage", -1, ini) == 8,
+          "Only a successfully loaded language is persisted");
+    const auto platformLocale = reinterpret_cast<char (*)()>(at(0x4088c3));
+    check(platformLocale() == 6, "Native language-dependent artwork uses the selected locale");
+    systemSave[8] = 2;
+    const auto startup = reinterpret_cast<void (__thiscall*)(BYTE*)>(at(0x405592));
+    startup(at(0xc17830));
+    check(systemSave[8] == 8 && messageLanguage == 8, "Startup restores the saved language before loading fonts");
+    systemSave[8] = 2;
+    setMessageLanguage(at(0xc17830), 2);
+    check(systemSave[8] == 8 && messageLanguage == 8, "Loading a saved game respects the override");
+
+    validDictionary = false;
+    requestGameLanguage(0);
+    present();
+    check(languageChangeFailed() && systemSave[8] == 8 && !loadedFonts,
+          "A failed dictionary load keeps the live language and font");
+    validDictionary = true;
+    requestGameLanguage(0);
+    present();
+    check(systemSave[8] == 0 && messageLanguage == 0 && loadedFonts == 2 &&
+              !use<DWORD>(work + 0x54) && !reloadedOptions,
+          "Japanese fonts load without resetting the current game or replacing open option assets");
+    check(loadLanguageTexture("Title\\usa_press_Start.fix", 1, 1, nullptr, nullptr, nullptr, nullptr) == 1,
+          "Japanese title artwork is selected from the installed assets");
+    use<BYTE>(at(0xc79a99)) = 0;
+    present();
+    present();
+    check(reloadedOptions == 1, "Native option assets refresh once after the page closes");
+
+    use<BYTE>(at(0xc79a99)) = 1;
+    use<DWORD>(work + 0x5024) = 0x8000;
+    requestGameLanguage(8);
+    present();
+    check(closedOptions == 1 && use<DWORD>(work + 0x54) == 0x04000000,
+          "The title path requests the native in-process reload");
+    use<DWORD>(work + 0x5024) = 0;
+    use<DWORD>(work + 0x54) = 0;
+    use<BYTE>(at(0xc79a99)) = 0;
+    extrasEnter(6);
+    pressed = 0;
+    extrasFrame(state);
+    selectedRow = 1;
+    pressed = left;
+    extrasFrame(state);
+    check(!subtitlesEnabled() && GetPrivateProfileIntW(L"LANGUAGE", L"Subtitles", -1, ini) == 0,
+          "Languages disables the original subtitle setting and stores it");
+    const auto videoSubtitles = reinterpret_cast<char (*)(char)>(at(0x4036d4));
+    check(videoSubtitles(1) && subtitlesEnabled() &&
+              GetPrivateProfileIntW(L"LANGUAGE", L"Subtitles", -1, ini) == 1,
+          "The existing subtitle setting shares persistence and live state");
+    back = true;
+    pressed = 0;
+    extrasFrame(state);
+    check(state[0] == 0 && selectedRow == 6, "Back returns to Options on Languages");
+    back = false;
+
     systemSave[8] = 5;
     extrasEnter(4);
     pressed = 0;
@@ -475,6 +615,6 @@ int wmain(int argc, wchar_t** argv)
     pressed = right;
     nativeVideoAdjust(2, &fullscreen);
     check(vsyncEnabled() && optionStartupInterval(0x80000000) == 1, "VSync On applies to startup and the renderer");
-    DeleteFileW(ini);
+    std::filesystem::remove_all(testDirectory);
     std::puts("PASS eight languages, Extras, Sound, Controls, display modes, VSync and saved settings");
 }

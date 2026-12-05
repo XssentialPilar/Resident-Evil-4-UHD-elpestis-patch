@@ -15,11 +15,11 @@ ENGINE = ROOT / "src" / "engine"
 SETUP = ROOT / "src" / "setup"
 ORIGINAL_SHA = "19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a"
 PATCHED_SHA = "39a1335074b5d9dcec5ff65fa0735785fde29827bc6f258802852a1f292fb902"
-RELEASE_LOADER_SHA = "051486cfdc30cf9cb1cb626fb9f370ced383adb3a92b011d2ada900ba341a068"
+RELEASE_LOADER_SHA = "36684f10866d2eeb5f3553ea7cf55d1ff88a907f6d020acf74f8bfe726efc832"
 RELEASE_LOADER_EPOCH = "1796444644"
 RELEASE_PAYLOAD_EPOCH = 1796451248
-RELEASE_INSTALLER_SHA = "6b1195e746d954da8ed3e3403ca7d2405ddc6b54a9807dad2c23ef1d8dcbd53f"
-INSTALLER = "Elpestis-Patch-v1.0.2-Windows"
+RELEASE_INSTALLER_SHA = "5e993c6300bebfbc5677bdf0c8431d24213a032925f3ab755e98df2cff009d72"
+INSTALLER = "Elpestis-Patch-v1.0.3-Windows"
 ENGINE_MODELS = {
     "aspect-model.cpp": "-fno-slp-vectorize",
     "acoustics-model.cpp": "-fno-math-errno",
@@ -32,6 +32,7 @@ LOADER_SOURCES = (
     "extras-hooks.S",
     "volume.cpp",
     "native-options.cpp",
+    "language-options.cpp",
 )
 
 

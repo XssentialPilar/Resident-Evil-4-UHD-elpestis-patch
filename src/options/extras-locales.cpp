@@ -1,4 +1,5 @@
 #include "extras.h"
+#include "language-options.h"
 
 namespace {
 constexpr ExtraLabels english{
@@ -245,4 +246,59 @@ constexpr NativeOptionLabels nativeLocales[]{
 const NativeOptionLabels& nativeOptionLabels(unsigned language)
 {
     return language < std::size(nativeLocales) ? nativeLocales[language] : englishOptions;
+}
+
+namespace {
+constexpr LanguageLabels englishLanguage{
+    "LANGUAGES", "Choose the game language and subtitle settings.", "LANGUAGE",
+    "Choose a language, then confirm to apply it.",
+    "Confirm to apply the language and reload the title screen.",
+    "SUBTITLES", "Show subtitles in scenes that have them.",
+    "The language resources could not be loaded.",
+    {"ENGLISH", "GERMAN", "FRENCH", "SPANISH", "ITALIAN", "JAPANESE", "TRADITIONAL CHINESE", "SIMPLIFIED CHINESE"},
+};
+constexpr LanguageLabels languageLocales[]{
+    {"言語設定", "ゲームの言語と字幕を設定します。", "言語", "言語を選び、決定すると反映されます。",
+     "決定すると選んだ言語でタイトル画面を表示します。", "字幕", "字幕のあるシーンで字幕を表示します。",
+     "言語データを読み込めませんでした。",
+     {"英語", "ドイツ語", "フランス語", "スペイン語", "イタリア語", "日本語", "中国語（繁体字）", "中国語（簡体字）"}},
+    englishLanguage, englishLanguage,
+    {"SPRACHEN", "Stelle die Spielsprache und die Untertitel ein.", "SPRACHE",
+     "Wähle eine Sprache und bestätige die Auswahl.",
+     "Bestätige, um den Titelbildschirm in der gewählten Sprache zu laden.", "UNTERTITEL",
+     "Zeigt Untertitel in Szenen an, für die sie verfügbar sind.",
+     "Die Sprachdateien konnten nicht geladen werden.",
+     {"ENGLISCH", "DEUTSCH", "FRANZÖSISCH", "SPANISCH", "ITALIENISCH", "JAPANISCH",
+      "CHINESISCH (TRADITIONELL)", "CHINESISCH (VEREINFACHT)"}},
+    {"LANGUES", "Choisissez la langue du jeu et les paramètres de sous-titres.", "LANGUE",
+     "Choisissez une langue, puis validez votre choix.",
+     "Validez pour recharger l’écran titre dans la langue choisie.", "SOUS-TITRES",
+     "Affiche les sous-titres dans les scènes qui en disposent.",
+     "Impossible de charger les fichiers de langue.",
+     {"ANGLAIS", "ALLEMAND", "FRANÇAIS", "ESPAGNOL", "ITALIEN", "JAPONAIS", "CHINOIS TRADITIONNEL", "CHINOIS SIMPLIFIÉ"}},
+    {"IDIOMAS", "Elige el idioma del juego y configura los subtítulos.", "IDIOMA",
+     "Elige un idioma y confirma para aplicarlo.",
+     "Confirma para aplicar el idioma y recargar la pantalla de título.", "SUBTÍTULOS",
+     "Muestra subtítulos en las escenas que disponen de ellos.",
+     "No se pudieron cargar los archivos del idioma.",
+     {"INGLÉS", "ALEMÁN", "FRANCÉS", "ESPAÑOL", "ITALIANO", "JAPONÉS", "CHINO TRADICIONAL", "CHINO SIMPLIFICADO"}},
+    {"語言設定", "設定遊戲語言與字幕。", "語言", "選擇語言後按確認套用。", "確認後會以所選語言重新載入標題畫面。",
+     "字幕", "在提供字幕的場景顯示字幕。", "無法載入語言檔案。",
+     {"英語", "德語", "法語", "西班牙語", "義大利語", "日語", "繁體中文", "簡體中文"}},
+    {"语言设置", "设置游戏语言与字幕。", "语言", "选择语言后按确认应用。", "确认后会以所选语言重新加载标题画面。",
+     "字幕", "在提供字幕的场景显示字幕。", "无法加载语言文件。",
+     {"英语", "德语", "法语", "西班牙语", "意大利语", "日语", "繁体中文", "简体中文"}},
+    {"LINGUE", "Scegli la lingua del gioco e imposta i sottotitoli.", "LINGUA",
+     "Scegli una lingua, poi conferma per applicarla.",
+     "Conferma per applicare la lingua e ricaricare la schermata del titolo.", "SOTTOTITOLI",
+     "Mostra i sottotitoli nelle scene in cui sono disponibili.",
+     "Impossibile caricare i file della lingua.",
+     {"INGLESE", "TEDESCO", "FRANCESE", "SPAGNOLO", "ITALIANO", "GIAPPONESE",
+      "CINESE TRADIZIONALE", "CINESE SEMPLIFICATO"}},
+};
+}
+
+const LanguageLabels& languageLabels(unsigned id)
+{
+    return id < std::size(languageLocales) ? languageLocales[id] : englishLanguage;
 }

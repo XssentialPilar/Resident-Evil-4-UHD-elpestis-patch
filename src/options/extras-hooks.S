@@ -113,7 +113,7 @@ _shimLogo:
 
     .globl _shimParentSetup
 _shimParentSetup:
-    movl $6, 24(%esp)
+    movl $7, 24(%esp)
     jmp *_extrasParentSetup
 
     .globl _shimParentRow
@@ -146,7 +146,7 @@ _shimParentHint:
 _shimParentSelect:
     cmpl $3, %eax
     jbe .LstockSelection
-    cmpl $5, %eax
+    cmpl $6, %eax
     ja .Lreturn
     pushl %eax
     call _extrasEnter
@@ -162,9 +162,9 @@ _shimParentSelect:
 _shimDispatch:
     movsbl 1(%esi), %eax
     cmpl $5, %eax
-    je .LcustomPage
-    cmpl $6, %eax
-    jne .LstockPage
+    jb .LstockPage
+    cmpl $7, %eax
+    ja .LstockPage
 .LcustomPage:
     pushl %esi
     call _extrasFrame

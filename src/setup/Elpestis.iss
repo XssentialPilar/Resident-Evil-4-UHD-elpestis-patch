@@ -1,5 +1,5 @@
 #define PatchName "Elpestis Patch"
-#define PatchVersion "1.0.2"
+#define PatchVersion "1.0.3"
 
 [Setup]
 AppId=ElpestisPatchRE4UHD
@@ -60,6 +60,7 @@ const
   LoaderSha = '{#LoaderSha}';
   PreviousPatchedSha = '6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a';
   PreviousLoaderSha = '65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1';
+  TransitionLoaderSha = '051486cfdc30cf9cb1cb626fb9f370ced383adb3a92b011d2ada900ba341a068';
   Missing = '-';
   InstallAction = 0;
   UninstallAction = 1;
@@ -369,6 +370,11 @@ begin
   end;
 end;
 
+function IsPatchLoader(Sha: String): Boolean;
+begin
+  Result := (Sha = LoaderSha) or (Sha = TransitionLoaderSha) or (Sha = PreviousLoaderSha);
+end;
+
 function InitialRestorePoint(Paths, Current: TFilePair; Store: String): TFilePair;
 var
   Original, Patched: String;
@@ -394,7 +400,7 @@ begin
     end;
     Result.Game := OriginalSha;
   end;
-  if (Current.Loader = LoaderSha) or (Current.Loader = PreviousLoaderSha) then
+  if IsPatchLoader(Current.Loader) then
     Result.Loader := Missing;
 end;
 
@@ -491,8 +497,7 @@ begin
   begin
     if SamePair(Current, Desired) then
       CompletionMessage := 'Verified'
-    else if (Current.Game = OriginalSha) and (Current.Loader <> LoaderSha) and
-            (Current.Loader <> PreviousLoaderSha) then
+    else if (Current.Game = OriginalSha) and not IsPatchLoader(Current.Loader) then
       CompletionMessage := 'Stock'
     else
       Fail('RepairNeeded');
@@ -502,7 +507,7 @@ begin
   HasRestorePoint := ReadRestorePoint(State, Store, Previous);
   if (Action = UninstallAction) and not HasRestorePoint and
      (Current.Game <> PatchedSha) and (Current.Game <> PreviousPatchedSha) and
-     (Current.Loader <> LoaderSha) and (Current.Loader <> PreviousLoaderSha) then
+     not IsPatchLoader(Current.Loader) then
   begin
     if FileExists(State) then
       Fail('BackupIssue');
