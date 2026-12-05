@@ -9,14 +9,15 @@
 struct IUnknown;
 
 namespace {
-constexpr DWORD nativeChecksum = 0x8be805;
+constexpr DWORD nativeChecksum = 0x8be52f;
+constexpr DWORD previousNativeChecksum = 0x8be805;
 constexpr DWORD nativeImageSize = 0x1388000;
 constexpr DWORD nativeTimestamp = 0x5a6192e5;
 HMODULE self;
 HMODULE systemInput;
 INIT_ONCE once = INIT_ONCE_STATIC_INIT;
 
-bool isNativeRevision23(const BYTE* image)
+bool isSupportedNativeImage(const BYTE* image)
 {
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0 || dos->e_lfanew > 4096)
@@ -26,7 +27,8 @@ bool isNativeRevision23(const BYTE* image)
            pe->FileHeader.Machine == IMAGE_FILE_MACHINE_I386 &&
            pe->FileHeader.TimeDateStamp == nativeTimestamp &&
            pe->OptionalHeader.SizeOfImage == nativeImageSize &&
-           pe->OptionalHeader.CheckSum == nativeChecksum;
+           (pe->OptionalHeader.CheckSum == nativeChecksum ||
+            pe->OptionalHeader.CheckSum == previousNativeChecksum);
 }
 
 BOOL CALLBACK initialize(PINIT_ONCE, PVOID, PVOID*)
@@ -60,7 +62,7 @@ BOOL CALLBACK initialize(PINIT_ONCE, PVOID, PVOID*)
     const HANDLE status = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
                                       FILE_ATTRIBUTE_NORMAL, nullptr);
     std::wcscpy(name + 1, L"dinput8.ini");
-    if (isNativeRevision23(image)) {
+    if (isSupportedNativeImage(image)) {
         if (status != INVALID_HANDLE_VALUE) {
             constexpr char header[] = "re4_tweaks 1.9.1 - native revision 23 Extras\r\n";
             DWORD written;

@@ -1,20 +1,19 @@
-# Elpestis Patch v1.0.1
+# Elpestis Patch v1.0.2
 
-Installer update for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
+Room transition fix for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
 
 ## Download and install
 
-1. Download **Elpestis-Patch-v1.0.1-Windows.exe** from the release assets.
+1. Run **Elpestis-Patch-v1.0.2-Windows.exe**.
 2. Close the game, run the installer, and select your language.
 3. Select the Steam game folder and choose **Install or repair the patch**.
 4. Launch Resident Evil 4 from Steam after setup completes.
 
-## Installer changes
+## Changes
 
-- Installs the release's patched executable and DLL over existing versions, including prior patches and other loaders. Creates missing files and the `Bin32` directory as needed.
-- Backs up displaced files, verifies replacements by SHA-256, and rolls back file changes if installation fails.
-- Supports uninstalling an existing Elpestis installation that has no original executable backup. Setup can reconstruct the stock executable from the matching patched build.
-- Keeps the same game features and 12 installer languages as v1.0.0. Setup runs offline and leaves game saves, data, and settings in place.
+- Keeps room transitions and their entry scenes on the game's native timing. This fixes the stall after entering the village from the opening area at high frame rates.
+- Resumes the configured frame cadence when control returns to Leon.
+- Supports upgrading older Elpestis installations with or without a restore point. Setup continues to operate offline in 12 languages.
 
 ## Requirements
 

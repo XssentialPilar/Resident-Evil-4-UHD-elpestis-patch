@@ -1,5 +1,5 @@
 #define PatchName "Elpestis Patch"
-#define PatchVersion "1.0.1"
+#define PatchVersion "1.0.2"
 
 [Setup]
 AppId=ElpestisPatchRE4UHD
@@ -58,6 +58,8 @@ const
   OriginalSha = '{#OriginalSha}';
   PatchedSha = '{#PatchedSha}';
   LoaderSha = '{#LoaderSha}';
+  PreviousPatchedSha = '6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a';
+  PreviousLoaderSha = '65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1';
   Missing = '-';
   InstallAction = 0;
   UninstallAction = 1;
@@ -369,21 +371,30 @@ end;
 
 function InitialRestorePoint(Paths, Current: TFilePair; Store: String): TFilePair;
 var
-  Original: String;
+  Original, Patched: String;
 begin
   Result := Current;
-  if Current.Game = PatchedSha then
+  if (Current.Game = PatchedSha) or (Current.Game = PreviousPatchedSha) then
   begin
     if not StoredFileIsValid(Store, OriginalSha) then
     begin
       ExtractTemporaryFile('engine.restore');
       Original := ExpandConstant('{tmp}\bio4.original');
-      BuildOriginalGame(Paths.Game, ExpandConstant('{tmp}\engine.restore'), Original);
+      Patched := Paths.Game;
+      if Current.Game = PreviousPatchedSha then
+      begin
+        Patched := ExpandConstant('{tmp}\bio4.payload');
+        if not FileExists(Patched) then
+          ExtractTemporaryFile('bio4.payload');
+        if Fingerprint(Patched) <> PatchedSha then
+          Fail('IntegrityError');
+      end;
+      BuildOriginalGame(Patched, ExpandConstant('{tmp}\engine.restore'), Original);
       SaveFile(Store, Original, OriginalSha);
     end;
     Result.Game := OriginalSha;
   end;
-  if Current.Loader = LoaderSha then
+  if (Current.Loader = LoaderSha) or (Current.Loader = PreviousLoaderSha) then
     Result.Loader := Missing;
 end;
 
@@ -480,7 +491,8 @@ begin
   begin
     if SamePair(Current, Desired) then
       CompletionMessage := 'Verified'
-    else if (Current.Game = OriginalSha) and (Current.Loader <> LoaderSha) then
+    else if (Current.Game = OriginalSha) and (Current.Loader <> LoaderSha) and
+            (Current.Loader <> PreviousLoaderSha) then
       CompletionMessage := 'Stock'
     else
       Fail('RepairNeeded');
@@ -489,7 +501,8 @@ begin
 
   HasRestorePoint := ReadRestorePoint(State, Store, Previous);
   if (Action = UninstallAction) and not HasRestorePoint and
-     (Current.Game <> PatchedSha) and (Current.Loader <> LoaderSha) then
+     (Current.Game <> PatchedSha) and (Current.Game <> PreviousPatchedSha) and
+     (Current.Loader <> LoaderSha) and (Current.Loader <> PreviousLoaderSha) then
   begin
     if FileExists(State) then
       Fail('BackupIssue');

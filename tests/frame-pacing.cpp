@@ -16,6 +16,7 @@
 extern "C" float run_gravity(void* entry, float speed);
 extern "C" void run_box(void* entry, void* gameState, void* model, float angle);
 extern "C" double run_clock(void* entry, double wallTime);
+extern "C" unsigned run_pace(void* entry, double wallTime, double configuredStep);
 extern "C" float run_timeout(void* entry, void* menu, float remaining);
 extern "C" unsigned run_hold(void* entry, uint8_t* counters, unsigned* repeatBits);
 
@@ -47,6 +48,19 @@ _run_box:
 _run_clock:
     fldl 8(%esp)
     call *4(%esp)
+    ret
+.globl _run_pace
+_run_pace:
+    pushl %ebp
+    movl %esp, %ebp
+    subl $0x190, %esp
+    movsd 20(%ebp), %xmm0
+    movsd %xmm0, -0x18c(%ebp)
+    fldl 12(%ebp)
+    movl $1, %eax
+    call *8(%ebp)
+    fstp %st(0)
+    leave
     ret
 .globl _run_timeout
 _run_timeout:
@@ -129,13 +143,66 @@ static void reset(unsigned mode) {
     put(state, Clock{});
     put(0xc2b7a0, mode);
     put(game + 0x20, uint8_t{3});
+    put(game + 0x54, uint32_t{0});
     put(game + 0x4fac, uint16_t{0x100});
     put(game + 0x170, uint32_t{0});
     put(game + 0x501c, uint32_t{0});
     put(game + 0x5020, uint32_t{0});
+    put(0xc67d44, uint8_t{0});
 }
 
 static constexpr auto eps = 2e-9;
+
+static void verify_room_transition() {
+    constexpr auto fastFrame = 1.0 / 565;
+    constexpr auto tick60 = 1.0 / 60;
+    constexpr auto tick30 = 1.0 / 30;
+    auto* pacing = at(0x654a5f);
+    auto* clock = at(0x746ba7);
+    reset(0);
+    if (!run_pace(pacing, fastFrame, 0) ||
+        std::abs(read_state().simulated - fastFrame) > eps)
+        throw std::runtime_error("Unlocked gameplay lost its variable clock");
+    struct TransitionState {
+        uint8_t routine;
+        uint32_t system;
+        uint32_t status;
+        uint8_t task;
+    };
+    constexpr std::array states{
+        TransitionState{4, 0x1100884, 0x3000110, 2},
+        TransitionState{2, 0x1100804, 0x1000010, 2},
+        TransitionState{3, 0x1000c04, 0x3081110, 2},
+        TransitionState{3, 0x1000804, 0x3080110, 130},
+    };
+    for (const auto mode : {0u, 30u, 60u}) {
+        reset(mode);
+        const auto configured = mode == 0 ? 0 : 1.0 / mode;
+        const auto expected = mode == 30 ? tick30 : tick60;
+        for (const auto& incoming : states) {
+            put(game + 0x20, incoming.routine);
+            put(game + 0x54, incoming.system);
+            put(game + 0x501c, incoming.status);
+            put(0xc67d44, incoming.task);
+            if (run_pace(pacing, fastFrame, configured) ||
+                run_pace(pacing, expected - .0001, configured) ||
+                !run_pace(pacing, expected + .001, configured))
+                throw std::runtime_error("Room transition accepted the wrong frame cadence");
+            const auto accepted = read_state();
+            if (std::abs(accepted.simulated - expected) > eps ||
+                std::abs(accepted.wall - (expected + .001)) > eps ||
+                accepted.debt != 0)
+                throw std::runtime_error("Room transition lost its authored timing");
+        }
+    }
+    reset(0);
+    put(game + 0x54, uint32_t{0x1000804});
+    put(game + 0x501c, uint32_t{0x3000110});
+    put(0xc67d44, uint8_t{2});
+    if (!run_pace(pacing, fastFrame, 0) ||
+        std::abs(run_clock(clock, fastFrame) - fastFrame) > eps)
+        throw std::runtime_error("Ordinary gameplay did not resume its configured cadence");
+}
 
 struct ScenarioResult {
     double oldSimulated = 0;
@@ -255,6 +322,10 @@ int wmain(int argc, wchar_t** argv) {
     if (!base || base == 0x400000) return 2;
     read_code(file, 0x749600, 0x500);
     read_code(file, 0x746ba7, 5);
+    read_code(file, 0x746b8f, 0x0a);
+    read_code(file, 0x654a5f, 5);
+    // Stand in for the wait/retry branch. It leaves the FPU sample to the test wrapper.
+    put(0x746b99, std::array<uint8_t, 3>{0x31, 0xc0, 0xc3});
     read_code(file, 0x745d39, 9);
     read_code(file, 0x96a1b0, 0x30);
     put(0x654ad5, uint8_t{0xc3});
@@ -272,6 +343,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!VirtualProtect(at(0x401000), 0x680000, PAGE_EXECUTE_READ, &protection)) return 3;
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
     try {
+        verify_room_transition();
         unsigned tested = 0;
         for (const unsigned mode : {0u, 30u, 60u}) {
             for (const double rate : {20, 30, 60, 90, 144, 180, 240, 360}) {
@@ -305,7 +377,7 @@ int wmain(int argc, wchar_t** argv) {
             throw std::runtime_error("Inventory inherited gameplay time");
 
         verify_objects();
-        std::printf("%u frame profiles, 15 input/countdown combinations, "
+        std::printf("Room transition timing, %u frame profiles, 15 input/countdown combinations, "
                     "suspension, inventory, treasure fall and chest pose passed.\n", tested);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

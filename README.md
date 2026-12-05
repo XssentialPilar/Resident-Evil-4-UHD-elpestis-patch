@@ -9,7 +9,7 @@ Elpestis Patch is a community patch by Diego Porro for the 2014 Steam edition of
 ## Install
 
 1. Close Resident Evil 4.
-2. Run `Elpestis-Patch-v1.0.1-Windows.exe` and choose your language.
+2. Run the Elpestis Patch Windows installer and choose your language.
 3. Confirm the Steam game folder and choose **Install or repair the patch**. If the folder was not detected, open **Steam → Library → Resident Evil 4 (2005) → Manage → Browse local files** and select the folder that opens.
 4. When setup finishes, launch the game normally from Steam.
 

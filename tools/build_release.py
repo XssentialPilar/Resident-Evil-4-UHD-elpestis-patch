@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "src" / "engine"
 SETUP = ROOT / "src" / "setup"
 ORIGINAL_SHA = "19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a"
-PATCHED_SHA = "6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a"
-RELEASE_LOADER_SHA = "65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1"
+PATCHED_SHA = "39a1335074b5d9dcec5ff65fa0735785fde29827bc6f258802852a1f292fb902"
+RELEASE_LOADER_SHA = "051486cfdc30cf9cb1cb626fb9f370ced383adb3a92b011d2ada900ba341a068"
 RELEASE_LOADER_EPOCH = "1796444644"
 RELEASE_PAYLOAD_EPOCH = 1796451248
-RELEASE_INSTALLER_SHA = "ac0606a71101339204e3efb9468a6564a1c1c962ce4b349d93227045ab57698f"
-INSTALLER = "Elpestis-Patch-v1.0.1-Windows"
+RELEASE_INSTALLER_SHA = "6b1195e746d954da8ed3e3403ca7d2405ddc6b54a9807dad2c23ef1d8dcbd53f"
+INSTALLER = "Elpestis-Patch-v1.0.2-Windows"
 ENGINE_MODELS = {
     "aspect-model.cpp": "-fno-slp-vectorize",
     "acoustics-model.cpp": "-fno-math-errno",
@@ -65,6 +65,7 @@ def build_delta(stock, patched):
 def build_engine(stock, work, clang):
     sys.path.insert(0, str(ENGINE))
     from acoustics_patch import make
+    from transition_patch import apply
 
     (work / "bio4.steam-original.exe").write_bytes(stock)
     for stub in sorted(ENGINE.glob("*.S")):
@@ -81,9 +82,10 @@ def build_engine(stock, work, clang):
             ],
             check=True,
         )
-    _, patched = make(work)
+    _, baseline = make(work)
+    patched = apply(baseline, (work / "transition-time.obj").read_bytes())
     if sha(patched) != PATCHED_SHA:
-        raise ValueError("The engine does not match v1.0.1. Use the toolchain version in docs/BUILD.md.")
+        raise ValueError("The engine does not match the release. Use the toolchain in docs/BUILD.md.")
     (work / "bio4.payload").write_bytes(patched)
     (work / "engine.restore").write_bytes(build_delta(patched, stock))
     print(f"Verified engine payload: {len(patched):,} bytes", flush=True)
@@ -110,7 +112,7 @@ def build_loader(args, work):
         env={**os.environ, "SOURCE_DATE_EPOCH": RELEASE_LOADER_EPOCH},
     )
     if sha(linked_dll.read_bytes()) != RELEASE_LOADER_SHA:
-        raise ValueError("The loader does not match v1.0.1. Use the toolchain version in docs/BUILD.md.")
+        raise ValueError("The loader does not match the release. Use the toolchain in docs/BUILD.md.")
     linked_dll.rename(loader)
     return RELEASE_LOADER_SHA
 
@@ -156,7 +158,7 @@ def main():
     installer = output / (INSTALLER + ".exe")
     checksum = sha(installer.read_bytes())
     if checksum != RELEASE_INSTALLER_SHA:
-        raise ValueError("The installer does not match v1.0.1. Use Inno Setup 6.7.3 from docs/BUILD.md.")
+        raise ValueError("The installer does not match the release. Use Inno Setup 6.7.3 from docs/BUILD.md.")
     (output / "SHA256SUMS.txt").write_text(f"{checksum}  {installer.name}\n", encoding="ascii")
     print(f"{checksum}  {installer}")
 
