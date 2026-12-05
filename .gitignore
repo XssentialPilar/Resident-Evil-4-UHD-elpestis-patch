@@ -7,4 +7,3 @@ __pycache__/
 *.pdb
 *.log
 dist/
-!src/engine/verified-objects/*.obj

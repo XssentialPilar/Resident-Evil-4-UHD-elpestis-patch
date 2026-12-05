@@ -1,4 +1,4 @@
-"""Build the self-contained Windows installer from the user's Steam executable."""
+"""Rebuild the Elpestis Patch engine, companion DLL and Windows installer."""
 
 import argparse
 import hashlib
@@ -16,7 +16,23 @@ SETUP = ROOT / "src" / "setup"
 ORIGINAL_SHA = "19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a"
 PATCHED_SHA = "6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a"
 RELEASE_LOADER_SHA = "65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1"
+RELEASE_LOADER_EPOCH = "1796444644"
+RELEASE_PAYLOAD_EPOCH = 1796451248
+RELEASE_INSTALLER_SHA = "ac0606a71101339204e3efb9468a6564a1c1c962ce4b349d93227045ab57698f"
 INSTALLER = "Elpestis-Patch-v1.0.1-Windows"
+ENGINE_MODELS = {
+    "aspect-model.cpp": "-fno-slp-vectorize",
+    "acoustics-model.cpp": "-fno-math-errno",
+}
+# Object order and the DLL's link name affect the release image.
+LOADER_SOURCES = (
+    "dinput8.cpp",
+    "extras.cpp",
+    "extras-locales.cpp",
+    "extras-hooks.S",
+    "volume.cpp",
+    "native-options.cpp",
+)
 
 
 def sha(data):
@@ -46,16 +62,28 @@ def build_delta(stock, patched):
     return delta
 
 
-def build_engine(stock, work):
+def build_engine(stock, work, clang):
     sys.path.insert(0, str(ENGINE))
     from acoustics_patch import make
 
     (work / "bio4.steam-original.exe").write_bytes(stock)
-    for stub in (ENGINE / "verified-objects").glob("*.obj"):
-        shutil.copyfile(stub, work / stub.name)
+    for stub in sorted(ENGINE.glob("*.S")):
+        subprocess.run(
+            [clang, "-c", "-x", "assembler", str(stub), "-o", str(work / (stub.stem + ".obj"))],
+            check=True,
+        )
+    for name, model_flag in ENGINE_MODELS.items():
+        source = ENGINE / name
+        subprocess.run(
+            [
+                clang, "-std=c++17", "-O2", model_flag, "-c", str(source),
+                "-o", str(work / (source.stem + ".obj")),
+            ],
+            check=True,
+        )
     _, patched = make(work)
     if sha(patched) != PATCHED_SHA:
-        raise ValueError("The patch build did not reproduce the validated engine image.")
+        raise ValueError("The engine does not match v1.0.1. Use the toolchain version in docs/BUILD.md.")
     (work / "bio4.payload").write_bytes(patched)
     (work / "engine.restore").write_bytes(build_delta(patched, stock))
     print(f"Verified engine payload: {len(patched):,} bytes", flush=True)
@@ -71,15 +99,20 @@ def build_loader(args, work):
         return RELEASE_LOADER_SHA
 
     source = ROOT / "src" / "options"
-    inputs = sorted(source.glob("*.cpp")) + [source / "extras-hooks.S"]
+    inputs = [str(source / name) for name in LOADER_SOURCES]
+    linked_dll = work / "dinput8.opciones-nativas.dll"
     subprocess.run(
         [
             args.clang, "-std=c++17", "-shared", "-static", "-O2", "-Wall", "-Wextra",
-            "-Werror", "-Wl,--kill-at", *map(str, inputs), "-o", str(loader),
+            "-Werror", "-Wl,--kill-at", *inputs, "-o", str(linked_dll),
         ],
         check=True,
+        env={**os.environ, "SOURCE_DATE_EPOCH": RELEASE_LOADER_EPOCH},
     )
-    return sha(loader.read_bytes())
+    if sha(linked_dll.read_bytes()) != RELEASE_LOADER_SHA:
+        raise ValueError("The loader does not match v1.0.1. Use the toolchain version in docs/BUILD.md.")
+    linked_dll.rename(loader)
+    return RELEASE_LOADER_SHA
 
 
 def main():
@@ -98,8 +131,12 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="elpestis-build-") as temp:
         work = Path(temp)
-        build_engine(stock, work)
+        build_engine(stock, work, args.clang)
         loader_sha = build_loader(args, work)
+        print(f"Verified loader SHA-256: {loader_sha}", flush=True)
+        # Inno Setup records the source files' modification times in the installer.
+        for name in ("bio4.payload", "engine.restore", "elpestis.dll"):
+            os.utime(work / name, (RELEASE_PAYLOAD_EPOCH, RELEASE_PAYLOAD_EPOCH))
 
         # ISCC requires a UTF-8 BOM for multilingual script includes.
         script_dir = work / "setup"
@@ -114,11 +151,12 @@ def main():
                 str(script_dir / "Elpestis.iss"),
             ],
             check=True,
-            env=os.environ.copy(),
         )
 
     installer = output / (INSTALLER + ".exe")
     checksum = sha(installer.read_bytes())
+    if checksum != RELEASE_INSTALLER_SHA:
+        raise ValueError("The installer does not match v1.0.1. Use Inno Setup 6.7.3 from docs/BUILD.md.")
     (output / "SHA256SUMS.txt").write_text(f"{checksum}  {installer.name}\n", encoding="ascii")
     print(f"{checksum}  {installer}")
 
