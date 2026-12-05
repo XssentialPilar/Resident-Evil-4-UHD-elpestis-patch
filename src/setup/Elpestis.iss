@@ -1,5 +1,5 @@
 #define PatchName "Elpestis Patch"
-#define PatchVersion "1.0.0"
+#define PatchVersion "1.0.1"
 
 [Setup]
 AppId=ElpestisPatchRE4UHD
@@ -49,7 +49,8 @@ Name: pl; MessagesFile: "compiler:Languages\Polish.isl"
 #include "Messages.iss"
 
 [Files]
-Source: "{#PayloadDir}\engine.delta"; Flags: dontcopy
+Source: "{#PayloadDir}\bio4.payload"; Flags: dontcopy
+Source: "{#PayloadDir}\engine.restore"; Flags: dontcopy
 Source: "{#PayloadDir}\elpestis.dll"; Flags: dontcopy
 
 [Code]
@@ -61,6 +62,14 @@ const
   InstallAction = 0;
   UninstallAction = 1;
   VerifyAction = 2;
+  ReadOnly = 1;
+  InvalidAttributes = $FFFFFFFF;
+
+type
+  TFilePair = record
+    Game: String;
+    Loader: String;
+  end;
 
 var
   ActionPage: TInputOptionWizardPage;
@@ -75,6 +84,10 @@ function OpenFileExclusive(Path: String; Access, Sharing, Security, Creation, Fl
   external 'CreateFileW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+function GetAttributes(Path: String): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+function SetAttributes(Path: String; Attributes: LongWord): Boolean;
+  external 'SetFileAttributesW@kernel32.dll stdcall';
 
 procedure Fail(Key: String);
 begin
@@ -95,8 +108,7 @@ begin
   if CompareText(ExtractFileName(Root), 'Bin32') = 0 then
     Root := ExtractFileDir(Root);
   Result := AddBackslash(Root) + 'Bin32';
-  if not DirExists(AddBackslash(Root) + 'BIO4') or
-     not FileExists(AddBackslash(Result) + 'bio4.exe') then
+  if not DirExists(AddBackslash(Root) + 'BIO4') then
     Result := '';
 end;
 
@@ -170,6 +182,8 @@ end;
 procedure AtomicCopy(Source, Target, Expected: String);
 var
   Temp: String;
+  Attributes: LongWord;
+  WasReadOnly: Boolean;
 begin
   Temp := TempIn(ExtractFileDir(Target));
   try
@@ -177,12 +191,23 @@ begin
       Fail('FileError');
     if Fingerprint(Temp) <> Expected then
       Fail('IntegrityError');
+    Attributes := GetAttributes(Target);
+    WasReadOnly := (Attributes <> InvalidAttributes) and ((Attributes and ReadOnly) <> 0);
+    if WasReadOnly and not SetAttributes(Target, Attributes and not ReadOnly) then
+      Fail('FileError');
     { MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH }
     if not MoveFileAtomic(Temp, Target, 9) then
+    begin
+      if WasReadOnly then
+        SetAttributes(Target, Attributes);
       Fail('FileError');
+    end;
   finally
     if FileExists(Temp) then
+    begin
+      SetAttributes(Temp, GetAttributes(Temp) and not ReadOnly);
       DeleteFile(Temp);
+    end;
   end;
 end;
 
@@ -213,13 +238,15 @@ begin
     (Ord(Bytes[3]) shl 16) or (Ord(Bytes[4]) shl 24);
 end;
 
-procedure BuildPatchedGame(Original, Delta, Output: String);
+procedure BuildOriginalGame(Patched, Delta, Output: String);
 var
   Input, Image: TFileStream;
   Count, Index, Offset, Size, EndOfPrevious: Integer;
   Bytes: AnsiString;
 begin
-  if not CopyFile(Original, Output, False) then
+  if not CopyFile(Patched, Output, False) then
+    Fail('FileError');
+  if not SetAttributes(Output, GetAttributes(Output) and not ReadOnly) then
     Fail('FileError');
   Input := TFileStream.Create(Delta, fmOpenRead);
   try
@@ -251,134 +278,252 @@ begin
   finally
     Input.Free;
   end;
-  if Fingerprint(Output) <> PatchedSha then
+  if Fingerprint(Output) <> OriginalSha then
     Fail('IntegrityError');
+end;
+
+function FilePair(Game, Loader: String): TFilePair;
+begin
+  Result.Game := Game;
+  Result.Loader := Loader;
+end;
+
+function ReadPair(Paths: TFilePair): TFilePair;
+begin
+  Result := FilePair(Fingerprint(Paths.Game), Fingerprint(Paths.Loader));
+end;
+
+function SamePair(First, Second: TFilePair): Boolean;
+begin
+  Result := (First.Game = Second.Game) and (First.Loader = Second.Loader);
+end;
+
+function SavedPath(Store, Digest: String): String;
+begin
+  if Digest = Missing then
+    Result := ''
+  else
+    Result := AddBackslash(Store) + Digest + '.bak';
+end;
+
+procedure SaveFile(Store, Source, Digest: String);
+var
+  Target: String;
+begin
+  if Digest = Missing then
+    Exit;
+  Target := SavedPath(Store, Digest);
+  if Fingerprint(Target) <> Digest then
+    AtomicCopy(Source, Target, Digest);
+end;
+
+function ValidDigest(Digest: String): Boolean;
+var
+  Index: Integer;
+begin
+  Result := Digest = Missing;
+  if Length(Digest) <> 64 then
+    Exit;
+  for Index := 1 to Length(Digest) do
+    if Pos(Digest[Index], '0123456789abcdef') = 0 then
+      Exit;
+  Result := True;
+end;
+
+function StoredFileIsValid(Store, Digest: String): Boolean;
+begin
+  Result := Digest = Missing;
+  if not Result then
+    Result := Fingerprint(SavedPath(Store, Digest)) = Digest;
+end;
+
+function ReadRestorePoint(State, Store: String; var Previous: TFilePair): Boolean;
+var
+  Lines: TArrayOfString;
+begin
+  Result := False;
+  if not LoadStringsFromFile(State, Lines) then
+    Exit;
+  if GetArrayLength(Lines) <> 3 then
+    Exit;
+  if (Lines[0] <> 'ELPESTIS-2') or not ValidDigest(Lines[1]) or not ValidDigest(Lines[2]) then
+    Exit;
+  Previous := FilePair(Lines[1], Lines[2]);
+  Result := StoredFileIsValid(Store, Previous.Game) and StoredFileIsValid(Store, Previous.Loader);
+end;
+
+procedure WriteRestorePoint(State, Store: String; Previous: TFilePair);
+var
+  Temp: String;
+begin
+  SaveFile(Store, State, Fingerprint(State));
+  Temp := TempIn(ExtractFileDir(State));
+  try
+    if not SaveStringToFile(Temp, 'ELPESTIS-2'#13#10 + Previous.Game + #13#10 + Previous.Loader, False) then
+      Fail('FileError');
+    AtomicCopy(Temp, State, Fingerprint(Temp));
+  finally
+    DeleteFile(Temp);
+  end;
+end;
+
+function InitialRestorePoint(Paths, Current: TFilePair; Store: String): TFilePair;
+var
+  Original: String;
+begin
+  Result := Current;
+  if Current.Game = PatchedSha then
+  begin
+    if not StoredFileIsValid(Store, OriginalSha) then
+    begin
+      ExtractTemporaryFile('engine.restore');
+      Original := ExpandConstant('{tmp}\bio4.original');
+      BuildOriginalGame(Paths.Game, ExpandConstant('{tmp}\engine.restore'), Original);
+      SaveFile(Store, Original, OriginalSha);
+    end;
+    Result.Game := OriginalSha;
+  end;
+  if Current.Loader = LoaderSha then
+    Result.Loader := Missing;
+end;
+
+procedure RemoveFile(Path: String);
+var
+  Attributes: LongWord;
+  WasReadOnly: Boolean;
+begin
+  if not FileExists(Path) then
+    Exit;
+  Attributes := GetAttributes(Path);
+  WasReadOnly := (Attributes <> InvalidAttributes) and ((Attributes and ReadOnly) <> 0);
+  if WasReadOnly and not SetAttributes(Path, Attributes and not ReadOnly) then
+    Fail('FileError');
+  if not DeleteFile(Path) then
+  begin
+    if WasReadOnly then
+      SetAttributes(Path, Attributes);
+    Fail('FileError');
+  end;
+end;
+
+procedure PutFile(Target, Source, Digest: String);
+begin
+  if Digest = Missing then
+    RemoveFile(Target)
+  else
+    AtomicCopy(Source, Target, Digest);
+end;
+
+procedure InstallPair(Paths, Current, Desired, Source: TFilePair; Store, RetireState: String);
+var
+  ChangedGame, ChangedLoader, Recovered: Boolean;
+begin
+  if not SamePair(ReadPair(Paths), Current) then
+    Fail('FilesInUse');
+  ChangedGame := False;
+  ChangedLoader := False;
+  try
+    if Current.Loader <> Desired.Loader then
+    begin
+      PutFile(Paths.Loader, Source.Loader, Desired.Loader);
+      ChangedLoader := True;
+    end;
+    if Current.Game <> Desired.Game then
+    begin
+      PutFile(Paths.Game, Source.Game, Desired.Game);
+      ChangedGame := True;
+    end;
+    if not SamePair(ReadPair(Paths), Desired) then
+      Fail('IntegrityError');
+    if RetireState <> '' then
+      RemoveFile(RetireState);
+  except
+    Recovered := True;
+    try
+      if ChangedGame then
+        PutFile(Paths.Game, SavedPath(Store, Current.Game), Current.Game);
+    except
+      Recovered := False;
+    end;
+    try
+      if ChangedLoader then
+        PutFile(Paths.Loader, SavedPath(Store, Current.Loader), Current.Loader);
+    except
+      Recovered := False;
+    end;
+    if not Recovered then
+      Fail('RollbackError');
+    RaiseLastException;
+  end;
 end;
 
 procedure ChangeGame(Bin: String; Action: Integer);
 var
-  Game, Loader, BackupDir, Backup, LoaderPayload, NewGame, OldGame: String;
-  GameSha, CurrentLoader, CurrentBackup: String;
-  ChangedGame, ChangedLoader, Recovered: Boolean;
+  Paths, Current, Desired, Previous, Source: TFilePair;
+  PatchDir, Store, State: String;
+  HasRestorePoint: Boolean;
 begin
-  Game := AddBackslash(Bin) + 'bio4.exe';
-  Loader := AddBackslash(Bin) + 'dinput8.dll';
-  BackupDir := AddBackslash(Bin) + '.elpestis';
-  Backup := AddBackslash(BackupDir) + 'bio4.original';
+  Paths := FilePair(AddBackslash(Bin) + 'bio4.exe', AddBackslash(Bin) + 'dinput8.dll');
+  PatchDir := AddBackslash(Bin) + '.elpestis';
+  Store := AddBackslash(PatchDir) + 'backups';
+  State := AddBackslash(PatchDir) + 'restore-point.txt';
+  Log('Elpestis operation ' + IntToStr(Action) + ', locale ' + ActiveLanguage);
+
   if Action <> VerifyAction then
   begin
-    EnsureAvailable(Game);
-    EnsureAvailable(Loader);
+    EnsureAvailable(Paths.Game);
+    EnsureAvailable(Paths.Loader);
   end;
-  GameSha := Fingerprint(Game);
-  CurrentLoader := Fingerprint(Loader);
-  CurrentBackup := Fingerprint(Backup);
-  Log('Elpestis operation ' + IntToStr(Action) + ', locale ' + ActiveLanguage);
-  if (GameSha <> OriginalSha) and (GameSha <> PatchedSha) then
-    Fail('UnsupportedGame');
-  if (CurrentLoader <> Missing) and (CurrentLoader <> LoaderSha) then
-    Fail('LoaderConflict');
-  if CurrentBackup <> OriginalSha then
-  begin
-    if (CurrentBackup <> Missing) or (GameSha = PatchedSha) then
-      Fail('BackupIssue');
-  end;
-
+  Current := ReadPair(Paths);
+  Desired := FilePair(PatchedSha, LoaderSha);
   if Action = VerifyAction then
   begin
-    if (GameSha = PatchedSha) and (CurrentLoader = LoaderSha) then
+    if SamePair(Current, Desired) then
       CompletionMessage := 'Verified'
-    else if (GameSha = OriginalSha) and (CurrentLoader = Missing) then
+    else if (Current.Game = OriginalSha) and (Current.Loader <> LoaderSha) then
       CompletionMessage := 'Stock'
     else
       Fail('RepairNeeded');
     Exit;
   end;
 
+  HasRestorePoint := ReadRestorePoint(State, Store, Previous);
+  if (Action = UninstallAction) and not HasRestorePoint and
+     (Current.Game <> PatchedSha) and (Current.Loader <> LoaderSha) then
+  begin
+    if FileExists(State) then
+      Fail('BackupIssue');
+    CompletionMessage := 'NoPatch';
+    Exit;
+  end;
+
   if Action = InstallAction then
   begin
-    if CurrentBackup = Missing then
-    begin
-      if not ForceDirectories(BackupDir) then
-        Fail('FileError');
-      AtomicCopy(Game, Backup, OriginalSha);
-    end;
-    ExtractTemporaryFile('engine.delta');
+    ExtractTemporaryFile('bio4.payload');
     ExtractTemporaryFile('elpestis.dll');
-    LoaderPayload := ExpandConstant('{tmp}\elpestis.dll');
-    if Fingerprint(LoaderPayload) <> LoaderSha then
+    Source := FilePair(ExpandConstant('{tmp}\bio4.payload'), ExpandConstant('{tmp}\elpestis.dll'));
+    if not SamePair(ReadPair(Source), Desired) then
       Fail('IntegrityError');
-    NewGame := ExpandConstant('{tmp}\bio4.patched');
-    BuildPatchedGame(Backup, ExpandConstant('{tmp}\engine.delta'), NewGame);
-    ChangedLoader := False;
-    ChangedGame := False;
-    try
-      if CurrentLoader <> LoaderSha then
-      begin
-        AtomicCopy(LoaderPayload, Loader, LoaderSha);
-        ChangedLoader := True;
-      end;
-      if GameSha <> PatchedSha then
-      begin
-        AtomicCopy(NewGame, Game, PatchedSha);
-        ChangedGame := True;
-      end;
-      if (Fingerprint(Game) <> PatchedSha) or (Fingerprint(Loader) <> LoaderSha) then
-        Fail('IntegrityError');
-    except
-      Recovered := True;
-      try
-        if ChangedGame then
-          AtomicCopy(Backup, Game, OriginalSha);
-      except
-        Recovered := False;
-      end;
-      if ChangedLoader and not DeleteFile(Loader) then
-        Recovered := False;
-      if not Recovered then
-        Fail('RollbackError');
-      RaiseException(GetExceptionMessage);
-    end;
+  end;
+
+  if not ForceDirectories(Store) then
+    Fail('FileError');
+  SaveFile(Store, Paths.Game, Current.Game);
+  SaveFile(Store, Paths.Loader, Current.Loader);
+  if not HasRestorePoint then
+    Previous := InitialRestorePoint(Paths, Current, Store);
+
+  if Action = InstallAction then
+  begin
+    if not HasRestorePoint then
+      WriteRestorePoint(State, Store, Previous);
+    InstallPair(Paths, Current, Desired, Source, Store, '');
     CompletionMessage := 'Installed';
   end
   else
   begin
-    ChangedGame := False;
-    ChangedLoader := False;
-    OldGame := ExpandConstant('{tmp}\bio4.pre-uninstall');
-    LoaderPayload := ExpandConstant('{tmp}\loader.pre-uninstall');
-    if (GameSha = PatchedSha) and not CopyFile(Game, OldGame, False) then
-      Fail('FileError');
-    if (CurrentLoader = LoaderSha) and not CopyFile(Loader, LoaderPayload, False) then
-      Fail('FileError');
-    try
-      if GameSha = PatchedSha then
-      begin
-        AtomicCopy(Backup, Game, OriginalSha);
-        ChangedGame := True;
-      end;
-      if CurrentLoader = LoaderSha then
-      begin
-        if not DeleteFile(Loader) then
-          Fail('FilesInUse');
-        ChangedLoader := True;
-      end;
-      if (Fingerprint(Game) <> OriginalSha) or (Fingerprint(Loader) <> Missing) then
-        Fail('IntegrityError');
-    except
-      Recovered := True;
-      try
-        if ChangedGame then
-          AtomicCopy(OldGame, Game, PatchedSha);
-        if ChangedLoader then
-          AtomicCopy(LoaderPayload, Loader, LoaderSha);
-      except
-        Recovered := False;
-      end;
-      if not Recovered then
-        Fail('RollbackError');
-      RaiseException(GetExceptionMessage);
-    end;
+    Source := FilePair(SavedPath(Store, Previous.Game), SavedPath(Store, Previous.Loader));
+    InstallPair(Paths, Current, Previous, Source, Store, State);
     CompletionMessage := 'Removed';
   end;
 end;

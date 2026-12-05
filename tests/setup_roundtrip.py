@@ -1,7 +1,10 @@
 """Exercise the actual release installer against disposable Steam-shaped folders."""
 
 import argparse
+import ctypes
+from ctypes import wintypes
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -80,7 +83,10 @@ def main():
         executable = bin32 / "bio4.exe"
         executable.write_bytes(stock)
         loader = bin32 / "dinput8.dll"
-        backup = bin32 / ".elpestis" / "bio4.original"
+        patch_dir = bin32 / ".elpestis"
+        backups = patch_dir / "backups"
+        stock_backup = backups / (ORIGINAL_SHA + ".bak")
+        restore_point = patch_dir / "restore-point.txt"
         log_index = 0
 
         def exercise(action, language="en", success=True, directory=game, result=None, error=None):
@@ -95,23 +101,12 @@ def main():
                 assert f"Elpestis error: {catalogs[language][error]}" in report, report
 
         exercise("verify", result="Stock")
-        if backup.exists():
-            raise AssertionError("Verification should not create a backup.")
-        loader.write_bytes(b"another mod")
-        exercise("install", "es", success=False, error="LoaderConflict")
-        verify_state(bin32, ORIGINAL_SHA, sha(b"another mod"))
-        assert not backup.exists()
-        loader.unlink()
-
-        executable.write_bytes(b"unknown version")
-        exercise("install", "fr", success=False, error="UnsupportedGame")
-        assert executable.read_bytes() == b"unknown version"
-        executable.write_bytes(stock)
+        assert not patch_dir.exists(), "Verification should not create a backup."
 
         for language in LANGUAGES:
             exercise("install", language, directory=bin32, result="Installed")
             verify_state(bin32, PATCHED_SHA, RELEASE_LOADER_SHA)
-            assert backup.read_bytes() == stock
+            assert stock_backup.read_bytes() == stock
             exercise("verify", language, result="Verified")
             exercise("uninstall", language, result="Removed")
             verify_state(bin32, ORIGINAL_SHA, None)
@@ -119,6 +114,8 @@ def main():
 
         exercise("install", result="Installed")
         exercise("install", result="Installed")
+        patched = executable.read_bytes()
+        patched_loader = loader.read_bytes()
         executable.write_bytes(stock)
         exercise("verify", "ja", success=False, error="RepairNeeded")
         exercise("install", result="Installed")
@@ -128,13 +125,70 @@ def main():
         exercise("install", result="Installed")
         verify_state(bin32, PATCHED_SHA, RELEASE_LOADER_SHA)
         exercise("uninstall", result="Removed")
-        exercise("uninstall", result="Removed")
+        exercise("uninstall", result="NoPatch")
         verify_state(bin32, ORIGINAL_SHA, None)
-        assert backup.read_bytes() == stock
+        assert stock_backup.read_bytes() == stock
+
+        # Legacy/manual install already patched, without any original backup.
+        prepatched = scratch / "Prepatched" / "Bin32"
+        prepatched.mkdir(parents=True)
+        (prepatched.parent / "BIO4").mkdir()
+        (prepatched / "bio4.exe").write_bytes(patched)
+        (prepatched / "dinput8.dll").write_bytes(patched_loader)
+        exercise("install", "es", directory=prepatched, result="Installed")
+        verify_state(prepatched, PATCHED_SHA, RELEASE_LOADER_SHA)
+        assert (prepatched / ".elpestis" / "backups" / (ORIGINAL_SHA + ".bak")).read_bytes() == stock
+        exercise("uninstall", "es", directory=prepatched, result="Removed")
+        verify_state(prepatched, ORIGINAL_SHA, None)
+
+        # Override both conflicting files, even when one was marked read-only.
+        foreign_exe = b"another executable"
+        foreign_dll = b"another mod loader"
+        executable.write_bytes(foreign_exe)
+        loader.write_bytes(foreign_dll)
+        loader.chmod(stat.S_IREAD)
+        exercise("install", "pl", result="Installed")
+        verify_state(bin32, PATCHED_SHA, RELEASE_LOADER_SHA)
+        exercise("uninstall", "pl", result="Removed")
+        verify_state(bin32, sha(foreign_exe), sha(foreign_dll))
+        assert not loader.stat().st_mode & stat.S_IWRITE
+        loader.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+        # Existing save data stays in place even when the game binaries are missing.
+        empty = scratch / "Missing binaries"
+        (empty / "BIO4").mkdir(parents=True)
+        exercise("install", "zhcn", directory=empty, result="Installed")
+        verify_state(empty / "Bin32", PATCHED_SHA, RELEASE_LOADER_SHA)
+        exercise("uninstall", "zhcn", directory=empty, result="Removed")
+        assert not (empty / "Bin32" / "bio4.exe").exists()
+        assert not (empty / "Bin32" / "dinput8.dll").exists()
+
+        # A failed write cannot remove a different loader or a locked executable.
+        create_file = ctypes.windll.kernel32.CreateFileW
+        create_file.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+            wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+        ]
+        create_file.restype = wintypes.HANDLE
+        close_handle = ctypes.windll.kernel32.CloseHandle
+        close_handle.argtypes = [wintypes.HANDLE]
+        handle = create_file(str(executable), 0x80000000, 0, None, 3, 0, None)
+        assert handle and handle != ctypes.c_void_p(-1).value
+        try:
+            exercise("install", "es", success=False, error="FilesInUse")
+        finally:
+            close_handle(handle)
+        verify_state(bin32, sha(foreign_exe), sha(foreign_dll))
+
+        # Restore-point damage must not block a new install.
+        restore_point.write_bytes(b"damaged restore point")
+        exercise("install", "fr", result="Installed")
+        exercise("uninstall", "fr", result="Removed")
+        verify_state(bin32, sha(foreign_exe), sha(foreign_dll))
         assert marker.read_bytes() == b"game data"
         assert config.read_bytes() == b"[AUDIO]\r\nVolume=72\r\n"
         assert not list(bin32.rglob("elp*.tmp"))
-        print("Conflicts, repair, repeated operations and file preservation passed.")
+        print("Overwrite, missing binaries, legacy install, repair, and file preservation passed.")
 
 
 if __name__ == "__main__":

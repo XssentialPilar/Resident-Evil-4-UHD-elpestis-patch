@@ -8,8 +8,8 @@ Elpestis Patch is a community patch by Diego Porro for the 2014 Steam edition of
 
 ## Install
 
-1. Close Resident Evil 4. Start with an unmodified copy of the 2014 Steam edition.
-2. Run `Elpestis-Patch-v1.0.0-Windows.exe` and choose your language.
+1. Close Resident Evil 4.
+2. Run `Elpestis-Patch-v1.0.1-Windows.exe` and choose your language.
 3. Confirm the Steam game folder and choose **Install or repair the patch**. If the folder was not detected, open **Steam → Library → Resident Evil 4 (2005) → Manage → Browse local files** and select the folder that opens.
 4. When setup finishes, launch the game normally from Steam.
 
@@ -24,14 +24,14 @@ The installer works offline and targets Windows 7 and later. Steam and the game 
 
 ## Verify, repair, or remove
 
-Run the same installer again. **Verify the game files** reports whether the original game or a complete patch installation is present. **Install or repair the patch** can restore the patch after Steam replaces the executable or if the patch DLL is missing. **Remove the patch and restore the original game** restores `Bin32/bio4.exe` from the verified backup and removes the patch's `dinput8.dll`.
+Run the same installer again. **Verify the game files** reports whether the original game or a complete patch installation is present. **Install or repair the patch** writes the release's patched `Bin32/bio4.exe` and `Bin32/dinput8.dll`, whether the destination files are absent, already patched, or supplied by another mod. It can create `Bin32` if that folder is missing.
 
-Setup saves the original executable in `Bin32/.elpestis/bio4.original`. It leaves saves, game data, and existing settings in place. An unrecognized `bio4.exe` or a different `dinput8.dll` stops setup before it makes changes. If setup detects a different loader, follow that mod's removal instructions before installing Elpestis Patch.
+Setup saves displaced files under `Bin32/.elpestis/backups`. **Remove the patch and restore the previous files** restores the state recorded when setup first took over those files. On an older, already patched installation with no restore point, setup can reconstruct the stock executable. Saves, game data, and `dinput8.ini` stay in place.
 
 ## Compatibility
 
-- Supported Steam app ID: `254700`. Setup checks the executable's SHA-256 fingerprint. See [supported build and checksums](docs/BUILD.md#supported-build).
-- A mod that replaces `bio4.exe` or supplies its own `dinput8.dll` needs a separate compatible build.
+- Supported Steam app ID `254700`. Select the game folder containing `BIO4`. See [supported build and checksums](docs/BUILD.md#supported-build).
+- Setup replaces `bio4.exe` and `dinput8.dll`. A mod relying on different versions of either file needs a compatible build to run alongside Elpestis Patch.
 - Prerendered video retains its framing. The acoustic model samples the game's collision geometry, so its results depend on the collision data for the area and any moving objects.
 
 See [release notes](RELEASE.md), [build and test instructions](docs/BUILD.md), and [third-party notices](NOTICE.md).

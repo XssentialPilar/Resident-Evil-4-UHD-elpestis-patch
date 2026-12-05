@@ -16,7 +16,7 @@ SETUP = ROOT / "src" / "setup"
 ORIGINAL_SHA = "19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a"
 PATCHED_SHA = "6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a"
 RELEASE_LOADER_SHA = "65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1"
-INSTALLER = "Elpestis-Patch-v1.0.0-Windows"
+INSTALLER = "Elpestis-Patch-v1.0.1-Windows"
 
 
 def sha(data):
@@ -56,9 +56,9 @@ def build_engine(stock, work):
     _, patched = make(work)
     if sha(patched) != PATCHED_SHA:
         raise ValueError("The patch build did not reproduce the validated engine image.")
-    delta = build_delta(stock, patched)
-    (work / "engine.delta").write_bytes(delta)
-    print(f"Engine delta: {len(delta):,} bytes", flush=True)
+    (work / "bio4.payload").write_bytes(patched)
+    (work / "engine.restore").write_bytes(build_delta(patched, stock))
+    print(f"Verified engine payload: {len(patched):,} bytes", flush=True)
 
 
 def build_loader(args, work):
