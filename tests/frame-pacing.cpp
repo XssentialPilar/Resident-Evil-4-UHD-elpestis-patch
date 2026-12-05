@@ -1,0 +1,314 @@
+
+#include <windows.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
+extern "C" float run_gravity(void* entry, float speed);
+extern "C" void run_box(void* entry, void* gameState, void* model, float angle);
+extern "C" double run_clock(void* entry, double wallTime);
+extern "C" float run_timeout(void* entry, void* menu, float remaining);
+extern "C" unsigned run_hold(void* entry, uint8_t* counters, unsigned* repeatBits);
+
+asm(R"(
+.text
+.globl _run_gravity
+_run_gravity:
+    flds 8(%esp)
+    call *4(%esp)
+    ret
+.globl _run_box
+_run_box:
+    pushl %ebp
+    movl %esp, %ebp
+    subl $8, %esp
+    pushl %ebx
+    pushl %esi
+    xorl %ebx, %ebx
+    movl 12(%ebp), %edx
+    movl 16(%ebp), %esi
+    movl 20(%ebp), %eax
+    movl %eax, -8(%ebp)
+    call *8(%ebp)
+    popl %esi
+    popl %ebx
+    leave
+    ret
+.globl _run_clock
+_run_clock:
+    fldl 8(%esp)
+    call *4(%esp)
+    ret
+.globl _run_timeout
+_run_timeout:
+    pushl %esi
+    movl 12(%esp), %esi
+    flds 16(%esp)
+    call *8(%esp)
+    flds 0x178(%esi)
+    popl %esi
+    ret
+.globl _run_hold
+_run_hold:
+    pushl %ebx
+    pushl %esi
+    pushl %edi
+    movl 20(%esp), %edi
+    movl 24(%esp), %esi
+    movl $4, %ebx
+    call *16(%esp)
+    movl 12(%esi), %eax
+    orl 16(%esi), %eax
+    popl %edi
+    popl %esi
+    popl %ebx
+    ret
+)");
+
+struct Clock {
+    double debt;
+    double cadence;
+    double inputPhase;
+    double wall;
+    double simulated;
+    double abandoned;
+    uint32_t context;
+    uint32_t inputTicks;
+    float menuStep;
+    uint32_t resets;
+};
+static_assert(sizeof(Clock) == 64);
+
+static uintptr_t base;
+static constexpr uint32_t game = 0xd00000;
+static constexpr uint32_t menu = 0xd09000;
+static constexpr uint32_t state = 0x1785000;
+
+static void* at(uint32_t address) {
+    return reinterpret_cast<void*>(base + address - 0x400000);
+}
+
+template <class T> static void put(uint32_t address, T data) {
+    std::memcpy(at(address), &data, sizeof(data));
+}
+
+static void wire(uint32_t address, uintptr_t destination) {
+    put(address, uint8_t{0xe9});
+    put(address + 1, static_cast<uint32_t>(destination -
+        reinterpret_cast<uintptr_t>(at(address + 5))));
+}
+
+using Vec3 = std::array<float, 3>;
+extern "C" void add_vector(const Vec3* a, const Vec3* b, Vec3* out) {
+    const Vec3 result{(*a)[0] + (*b)[0], (*a)[1] + (*b)[1], (*a)[2] + (*b)[2]};
+    *out = result;
+}
+
+static Clock read_state() {
+    Clock clock{};
+    std::memcpy(&clock, at(state), sizeof(clock));
+    return clock;
+}
+
+static void read_code(std::ifstream& file, uint32_t address, size_t length) {
+    file.seekg(address - 0x401000 + 0x400);
+    if (!file.read(static_cast<char*>(at(address)), length))
+        throw std::runtime_error("Could not read native instructions");
+}
+
+static void reset(unsigned mode) {
+    put(state, Clock{});
+    put(0xc2b7a0, mode);
+    put(game + 0x20, uint8_t{3});
+    put(game + 0x4fac, uint16_t{0x100});
+    put(game + 0x170, uint32_t{0});
+    put(game + 0x501c, uint32_t{0});
+    put(game + 0x5020, uint32_t{0});
+}
+
+static constexpr auto eps = 2e-9;
+
+struct ScenarioResult {
+    double oldSimulated = 0;
+    double wall = 0;
+    double simulated = 0;
+    double maxDebt = 0;
+    double largestStep = 0;
+};
+
+static ScenarioResult drive(unsigned mode, std::span<const double> steps, bool checkAllTime = true) {
+    reset(mode);
+    ScenarioResult result{};
+    unsigned inputTicks = 0;
+    double expectedInputTicks = 0;
+    for (const double dt : steps) {
+        const double applied = run_clock(at(0x746ba7), dt);
+        const Clock clock = read_state();
+        if (!(applied >= 0 && applied <= 0.100000001) || applied > dt * 1.250000001 ||
+            std::abs(applied - clock.simulated) > eps || clock.inputTicks > 15 ||
+            clock.inputPhase < 0 || clock.inputPhase >= 1 || clock.debt > 0.75000001)
+            throw std::runtime_error("Out-of-range native simulation or input state");
+        result.wall += dt;
+        result.oldSimulated += std::min(dt, 0.100);
+        result.simulated += applied;
+        result.maxDebt = std::max(result.maxDebt, clock.debt);
+        result.largestStep = std::max(result.largestStep, applied);
+        inputTicks += clock.inputTicks;
+        expectedInputTicks += std::min(dt, 0.25) * (mode == 30 ? 30 : 60);
+        if (std::abs(result.wall - result.simulated - clock.debt - clock.abandoned) > eps)
+            throw std::runtime_error("Simulation clock lost unaccounted time");
+    }
+    const Clock final = read_state();
+    if (checkAllTime &&
+        (final.abandoned > eps || final.debt > eps || std::abs(result.wall - result.simulated) > eps))
+        throw std::runtime_error("Recoverable stall was not fully repaid");
+    if (checkAllTime && std::abs(inputTicks - expectedInputTicks) > 1.000001)
+        throw std::runtime_error("Hold clock discarded fractional input");
+    return result;
+}
+
+static void verify_menu(unsigned mode, double rate) {
+    reset(mode);
+    std::array<uint8_t, 64> countdowns{};
+    std::array<unsigned, 5> inputFlags{};
+    auto* current = countdowns.data() + 32;
+    // At this entry the hardware state already says the button is held.
+    current[-32] = 24;
+    current[0] = 18;
+    put(0xc5a670, uint8_t{1});
+
+    unsigned initialRepeat = 0;
+    unsigned repeatEvents = 0;
+    double elapsed = 0;
+    float countdown = 30.0f;
+    double expired = 0;
+    double firstRepeatAt = 0;
+    for (unsigned i = 0; i < static_cast<unsigned>(2 * rate); ++i) {
+        // Repeat a short/long pair and include one visible, recoverable stall.
+        const double dt = i == 7 ? 0.136 : (i % 2 ? 1.6 : 0.4) / rate;
+        run_clock(at(0x746ba7), dt);
+        elapsed += dt;
+        inputFlags.fill(0);
+        run_hold(at(0x96a1b0), current, inputFlags.data());
+        if (inputFlags[3]) {
+            if (!initialRepeat) firstRepeatAt = elapsed;
+            ++initialRepeat;
+        }
+        if (inputFlags[4]) ++repeatEvents;
+
+        put(menu + 0x178, countdown);
+        countdown = run_timeout(at(0x745d39), at(menu), countdown);
+        if (countdown < 0) throw std::runtime_error("Menu went below zero");
+        if (expired == 0 && countdown == 0) expired = elapsed;
+    }
+    const double target = 24.0 / (mode == 30 ? 30.0 : 60.0);
+    if (!initialRepeat || !repeatEvents || std::abs(expired - 1.0) > 2.0 / rate ||
+        firstRepeatAt < target - 1e-6 || firstRepeatAt > target + 3.2 / rate)
+        throw std::runtime_error("Inconsistent repeat or menu timeout at the requested refresh rate");
+}
+
+static void verify_objects() {
+    reset(0);
+    int32_t offset{};
+    std::memcpy(&offset, at(0x5ce88a), sizeof(offset));
+    const auto position = reinterpret_cast<void (*)(const Vec3*, const Vec3*, Vec3*)>(at(0x5ce88e + offset));
+    for (const auto& steps : {std::vector<float>{1, 1, 1, 1},
+         std::vector<float>{0.74f, 0.26f, 0.12f, 1.74f, 0.81f, 0.33f},
+         std::vector<float>(24, 1.0f / 6)}) {
+        Vec3 height{0, 300, 0};
+        Vec3 velocity{3, 4, -2};
+        for (const float dt : steps) {
+            put(game + 0x70, dt);
+            velocity[1] = run_gravity(at(0x5ce84c), velocity[1]);
+            position(&height, &velocity, &height);
+        }
+        if (std::abs(height[0] - 12) > 0.0001 ||
+            std::abs(height[1] - 216) > 0.0001 ||
+            std::abs(height[2] + 8) > 0.0001 || std::abs(velocity[1] + 36) > 0.0001)
+            { std::fprintf(stderr, "Item: %.6f %.6f %.6f speed %.6f [%zu]\n", height[0], height[1], height[2], velocity[1], steps.size()); throw std::runtime_error("Item fall changed with frame partition"); }
+    }
+
+    for (const float dt : {0.1f, 1.0f / 6, 0.5f, 1.0f, 1.9f}) {
+        put(game + 0x70, dt);
+        put(menu + 0xa4, 0.5f);
+        run_box(at(0x6c02e1), at(game), at(menu), 0.3f);
+        const float final = *static_cast<float*>(at(menu + 0xa4));
+        if (std::abs(final - 0.8f) > 0.00001)
+            throw std::runtime_error("Restored chest pose depends on FPS");
+    }
+}
+
+int wmain(int argc, wchar_t** argv) {
+    if (argc != 2) return 1;
+    std::ifstream file(std::filesystem::path(argv[1]), std::ios::binary);
+    base = reinterpret_cast<uintptr_t>(
+        VirtualAlloc(nullptr, 0x1386000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!base || base == 0x400000) return 2;
+    read_code(file, 0x749600, 0x500);
+    read_code(file, 0x746ba7, 5);
+    read_code(file, 0x745d39, 9);
+    read_code(file, 0x96a1b0, 0x30);
+    put(0x654ad5, uint8_t{0xc3});
+    put(0x745d42, uint8_t{0xc3});
+    put(0x96a1e0, uint8_t{0xc3});
+    read_code(file, 0x5ce84c, 6);
+    read_code(file, 0x5ce889, 5);
+    read_code(file, 0x6c02e1, 0x413);
+    put(0x5ce852, uint8_t{0xc3});
+    put(0x5ce88e, uint8_t{0xc3});
+    put(0x6c06f4, uint8_t{0xc3});
+    wire(0x407f63, reinterpret_cast<uintptr_t>(&add_vector));
+    put(0xc06f3c, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(at(game))));
+    DWORD protection;
+    if (!VirtualProtect(at(0x401000), 0x680000, PAGE_EXECUTE_READ, &protection)) return 3;
+    FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+    try {
+        unsigned tested = 0;
+        for (const unsigned mode : {0u, 30u, 60u}) {
+            for (const double rate : {20, 30, 60, 90, 144, 180, 240, 360}) {
+                // Start with a stable frame so a new context can initialize.
+                std::vector<double> steps(30, 1.0 / rate);
+                steps[0] = std::min(steps[0], 1.0/60.0);
+                for (size_t i = 0; i < 90; ++i) steps.push_back((i % 2 ? 1.6 : 0.4) / rate);
+                steps.insert(steps.end(), {0.147, 1.0 / rate, 0.2944, 0.3678});
+                steps.resize(steps.size() + static_cast<size_t>(rate * 8), 1.0 / rate);
+                const auto result = drive(mode, steps);
+                if (std::abs(result.wall - result.oldSimulated - 0.5092) > eps ||
+                    result.maxDebt < 0.4)
+                    throw std::runtime_error("Expected irregular-frame simulation loss was not reproduced");
+                ++tested;
+            }
+            for (const double rate : {60, 120, 180, 240, 360}) verify_menu(mode, rate);
+        }
+        // A two-second suspension isn't treated as interactive time.
+        reset(0);
+        run_clock(at(0x746ba7), 1.0/180);
+        run_clock(at(0x746ba7), 0.19);
+        run_clock(at(0x746ba7), 2);
+        auto suspended = read_state();
+        if (suspended.debt > eps || suspended.abandoned < 2 || suspended.resets != 2)
+            throw std::runtime_error("Suspension retained pending time");
+
+        run_clock(at(0x746ba7), 0.19);
+        put(game + 0x501c, uint32_t{0x40000});
+        run_clock(at(0x746ba7), 1.0/180);
+        if (read_state().debt > eps || read_state().resets != 3)
+            throw std::runtime_error("Inventory inherited gameplay time");
+
+        verify_objects();
+        std::printf("%u frame profiles, 15 input/countdown combinations, "
+                    "suspension, inventory, treasure fall and chest pose passed.\n", tested);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 4;
+    }
+}

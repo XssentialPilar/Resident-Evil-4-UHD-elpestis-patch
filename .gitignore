@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.exe
+*.dll
+*.ini
+*.obj
+*.pdb
+*.log
+dist/
+!src/engine/verified-objects/*.obj

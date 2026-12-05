@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.obj binary
+src/setup/languages/*.isl -text -whitespace
+licenses/*.txt -text -whitespace
