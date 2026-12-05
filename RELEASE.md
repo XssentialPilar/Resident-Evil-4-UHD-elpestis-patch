@@ -20,4 +20,4 @@ Installer update for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
 
 Use the 2014 Steam edition and select its game folder. The installer targets Windows 7 and later. Steam and the game retain their own operating-system and runtime requirements.
 
-See the [README](https://github.com/XssentialPilar/elpestis-patch#readme) for compatibility, troubleshooting, and removal. Use `SHA256SUMS.txt` to verify the installer download.
+See the [README](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch#readme) for compatibility, troubleshooting, and removal. Use `SHA256SUMS.txt` to verify the installer download.

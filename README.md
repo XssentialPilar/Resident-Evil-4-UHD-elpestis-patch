@@ -4,7 +4,7 @@
 
 Elpestis Patch is a community patch by Diego Porro for the 2014 Steam edition of Resident Evil 4. It improves display handling, frame pacing, spatial audio, and the game's built-in settings.
 
-**[Download Elpestis Patch for Windows](https://github.com/XssentialPilar/elpestis-patch/releases/latest)**
+**[Download Elpestis Patch for Windows](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/latest)**
 
 ## Install
 
