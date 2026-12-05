@@ -64,6 +64,7 @@ BOOL CALLBACK initialize(PINIT_ONCE, PVOID, PVOID*)
     std::wcscpy(name + 1, L"dinput8.ini");
     if (isSupportedNativeImage(image)) {
         if (status != INVALID_HANDLE_VALUE) {
+            // Preserve the historical banner recorded by the v1.0.3 binary.
             constexpr char header[] = "re4_tweaks 1.9.1 - native revision 23 Extras\r\n";
             DWORD written;
             WriteFile(status, header, sizeof(header) - 1, &written, nullptr);

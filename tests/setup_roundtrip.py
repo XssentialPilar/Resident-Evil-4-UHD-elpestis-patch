@@ -11,7 +11,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from build_release import ORIGINAL_SHA, PATCHED_SHA, RELEASE_LOADER_SHA, SETUP, sha
+from build_release import ORIGINAL_SHA, PATCHED_SHA, RELEASE_INSTALLER_SHA, RELEASE_LOADER_SHA, SETUP, sha
 
 LANGUAGES = ("en", "es", "fr", "de", "it", "ptbr", "ja", "ko", "zhcn", "zhtw", "ru", "pl")
 
@@ -66,6 +66,7 @@ def main():
     parser.add_argument("stock_exe", type=Path)
     args = parser.parse_args()
     installer = args.installer.resolve()
+    assert sha(installer.read_bytes()) == RELEASE_INSTALLER_SHA
     stock = args.stock_exe.read_bytes()
     assert sha(stock) == ORIGINAL_SHA
     catalogs = localized_messages()
@@ -79,7 +80,8 @@ def main():
         marker.parent.mkdir()
         marker.write_bytes(b"game data")
         config = bin32 / "dinput8.ini"
-        config.write_bytes(b"[AUDIO]\r\nVolume=72\r\n")
+        saved_settings = b"[AUDIO]\r\nVolume=72\r\n\r\n[LANGUAGE]\r\nGameLanguage=5\r\nSubtitles=0\r\n"
+        config.write_bytes(saved_settings)
         executable = bin32 / "bio4.exe"
         executable.write_bytes(stock)
         loader = bin32 / "dinput8.dll"
@@ -186,7 +188,7 @@ def main():
         exercise("uninstall", "fr", result="Removed")
         verify_state(bin32, sha(foreign_exe), sha(foreign_dll))
         assert marker.read_bytes() == b"game data"
-        assert config.read_bytes() == b"[AUDIO]\r\nVolume=72\r\n"
+        assert config.read_bytes() == saved_settings
         assert not list(bin32.rglob("elp*.tmp"))
         print("Overwrite, missing binaries, legacy install, repair, and file preservation passed.")
 

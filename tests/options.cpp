@@ -214,7 +214,7 @@ int wmain(int argc, wchar_t** argv)
     check(std::abs(fast.gains[1] - slow.gains[1]) < .02f,
           "Mix cadence is stable across update rates");
 
-    check(argc == 2, "Pass the verified native revision 23 executable");
+    check(argc == 2, "Pass the patched game executable from the release");
     std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
     check(bool(in), "Read the verified executable");
     const std::vector<BYTE> file{std::istreambuf_iterator<char>(in), {}};
@@ -616,5 +616,5 @@ int wmain(int argc, wchar_t** argv)
     nativeVideoAdjust(2, &fullscreen);
     check(vsyncEnabled() && optionStartupInterval(0x80000000) == 1, "VSync On applies to startup and the renderer");
     std::filesystem::remove_all(testDirectory);
-    std::puts("PASS eight languages, Extras, Sound, Controls, display modes, VSync and saved settings");
+    std::puts("PASS language switching, subtitles, Extras, Sound, Controls, display modes, VSync and saved settings");
 }

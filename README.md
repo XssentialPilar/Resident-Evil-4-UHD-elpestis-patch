@@ -6,6 +6,8 @@ Elpestis Patch is a community patch by Diego Porro for the 2014 Steam edition of
 
 **[Download Elpestis Patch for Windows](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/latest)**
 
+The current release is [v1.0.3](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.3). Its release page provides the installer and SHA-256 checksum. This repository contains the engine patch, companion DLL, menu translations, installer sources, and build tools.
+
 ## Install
 
 1. Close Resident Evil 4.
@@ -13,14 +15,14 @@ Elpestis Patch is a community patch by Diego Porro for the 2014 Steam edition of
 3. Confirm the Steam game folder and choose **Install or repair the patch**. If the folder was not detected, open **Steam → Library → Resident Evil 4 (2005) → Manage → Browse local files** and select the folder that opens.
 4. When setup finishes, launch the game normally from Steam.
 
-The installer works offline and targets Windows 7 and later. Steam and the game have separate operating-system and runtime requirements. The installer supports English, Spanish, French, German, Italian, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, Traditional Chinese, Russian, and Polish. The game menus follow the game's own language setting.
+The installer works offline and targets Windows 7 and later. Steam and the game have separate operating-system and runtime requirements. The installer supports English, Spanish, French, German, Italian, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, Traditional Chinese, Russian, and Polish.
 
 ## What's included
 
-- **Display and timing.** Adaptive camera and interface framing, adjusted in-engine cutscenes, high-refresh frame pacing, and native fullscreen, borderless, windowed, and VSync settings.
+- **Display and timing.** Adaptive camera and interface framing, adjusted in-engine cutscenes, high-refresh frame pacing, and native fullscreen, borderless, windowed, and VSync settings. Room transitions temporarily use the game's native timing to prevent entry scenes from stalling at high frame rates.
 - **Spatial sound.** Geometry-based wall occlusion and paths through openings for voices and environmental audio, plus reflections that change between interiors and outdoor areas.
 - **Sound menu.** Master, music, effects, and cutscene volume. Dynamic Volume adjusts the balance in real time and transitions smoothly as dialogue and action change.
-- **Languages menu.** Select English, German, French, Spanish, Italian, Japanese, Traditional Chinese, or Simplified Chinese from Options. Confirm to apply the language in the current session, or toggle subtitles separately. A change made from the main menu reloads the title screen within the same game process.
+- **Languages menu.** Open **Options → Languages** to select English, German, French, Spanish, Italian, Japanese, Traditional Chinese, or Simplified Chinese. Confirm to apply the language during the current session. A change made from the main menu reloads the title screen within the same game process. The separate **Subtitles** switch applies to scenes with native captions. Both preferences are saved in `Bin32/dinput8.ini`.
 - **Controls and Extras.** Controller aim sensitivity, press-to-sprint, reload without aiming, keyboard item flipping, selected visual tweaks, the GameCube knife sound, and an option to quiet Ashley's armor.
 
 ## Verify, repair, or remove
