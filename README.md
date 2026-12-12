@@ -37,11 +37,7 @@ Elpestis adjusts the camera and HUD to your display, models how sound travels th
 
 ## How sound travels through an opening
 
-[![A villager calls to Leon inside a house. The dashed red line meets the wall, while the green path reaches Leon through an open window.](docs/media/spatial-audio.jpg)](docs/media/spatial-audio.jpg)
-
-*Illustration of the spatial audio model. The red cross marks an obstructed line of sight. A muffled voice can still carry through the wall.*
-
-The patch checks both segments of the green path against the game's collision geometry. It samples the opening at three heights to estimate its clear area. A narrower gap, a longer route, or a sharper bend can make the voice quieter.
+A wall can muffle a voice while an open window lets it reach Leon more clearly. The patch checks the path from the speaker to the opening and from there to Leon against the game's collision geometry. It samples the opening at three heights to estimate its clear area. A narrower gap, a longer route, or a sharper bend can make the voice quieter.
 
 As Leon moves, outdoor ambience shifts toward the opening while a diffuse background remains audible. Nearby surfaces and the size of the enclosed space shape the reflections and how quickly they fade.
 
