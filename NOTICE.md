@@ -2,7 +2,7 @@
 
 Elpestis Patch is a community project by Diego Porro (XssentialPilar). Resident Evil 4 and its original executable, game data, artwork, and audio belong to their respective owners. Install the patch over your own copy of the Steam game.
 
-The three images in [docs/media](docs/media) are gameplay screenshots from the Steam edition, captured during patch development. They retain their original 1920 × 1200 framing and were encoded as JPEGs for this repository. The game and its visuals belong to Capcom and the respective rights holders. This is an independent community project.
+The [forest](docs/media/forest.jpg), [typewriter](docs/media/typewriter.jpg), and [window](docs/media/window.jpg) screenshots were captured during patch development in the Steam edition. They retain their original 1920 × 1200 framing and were encoded as JPEGs for this repository. The [spatial audio illustration](docs/media/spatial-audio.jpg) is an AI-generated diagram of the patch's acoustic model. The game and its visuals belong to Capcom and the respective rights holders. This is an independent community project.
 
 ## re4_tweaks
 
