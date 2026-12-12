@@ -1,5 +1,5 @@
 // Compatibility build of selected re4_tweaks 1.9.1 fixes.
-// Original project by nipkow and contributors. See ../License.txt.
+// Original project by nipkow and contributors. See ../../licenses/re4_tweaks.txt.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "extras.h"

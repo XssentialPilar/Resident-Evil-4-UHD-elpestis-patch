@@ -9,7 +9,7 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | Original Steam executable | `19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a` |
 | Patched executable | `11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd` |
 | Verified release loader | `01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd` |
-| v1.0.6 Windows installer | `undefined` |
+| v1.0.6 Windows installer | `a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63` |
 
 The installer contains the patched game executable, a small restoration delta for earlier installs, and the patch's companion DLL. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
@@ -22,6 +22,7 @@ Set `$stockExe` to a copy of the original executable with the first SHA-256 in t
 ```powershell
 git clone https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch.git
 cd Resident-Evil-4-UHD-elpestis-patch
+git switch --detach v1.0.6
 $stockExe = 'C:\Path\To\Original\bio4.exe'
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 Get-FileHash -LiteralPath $stockExe -Algorithm SHA256
@@ -39,7 +40,7 @@ Get-FileHash .\dist\Elpestis-Patch-v1.0.6-Windows.exe -Algorithm SHA256
 python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.6-Windows.exe $stockExe
 ```
 
-The release test verifies the installer, engine, and companion DLL digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
+The release test checks this guide's checksum table against the builder, then verifies the installer, engine, and companion DLL digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
 
 ## Native regression tests
 

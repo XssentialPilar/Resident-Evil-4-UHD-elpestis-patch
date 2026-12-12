@@ -11,9 +11,21 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from build_release import ORIGINAL_SHA, PATCHED_SHA, RELEASE_INSTALLER_SHA, RELEASE_LOADER_SHA, SETUP, sha
+from build_release import INSTALLER, ORIGINAL_SHA, PATCHED_SHA, RELEASE_INSTALLER_SHA, RELEASE_LOADER_SHA, SETUP, sha
 
 LANGUAGES = ("en", "es", "fr", "de", "it", "ptbr", "ja", "ko", "zhcn", "zhtw", "ru", "pl")
+
+
+def verify_documented_checksums():
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "BUILD.md").read_text(encoding="utf-8")
+    version = INSTALLER.removeprefix("Elpestis-Patch-").removesuffix("-Windows")
+    for label, digest in (
+        ("Original Steam executable", ORIGINAL_SHA),
+        ("Patched executable", PATCHED_SHA),
+        ("Verified release loader", RELEASE_LOADER_SHA),
+        (f"{version} Windows installer", RELEASE_INSTALLER_SHA),
+    ):
+        assert f"| {label} | `{digest}` |" in guide, f"Update docs/BUILD.md for {label}"
 
 
 def localized_messages():
@@ -66,6 +78,7 @@ def main():
     parser.add_argument("stock_exe", type=Path)
     args = parser.parse_args()
     installer = args.installer.resolve()
+    verify_documented_checksums()
     assert sha(installer.read_bytes()) == RELEASE_INSTALLER_SHA
     stock = args.stock_exe.read_bytes()
     assert sha(stock) == ORIGINAL_SHA

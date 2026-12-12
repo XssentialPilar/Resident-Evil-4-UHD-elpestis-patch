@@ -1,4 +1,4 @@
-// Volume controls adapted from re4_tweaks 1.9.1. See ../License.txt.
+// Volume controls adapted from re4_tweaks 1.9.1. See ../../licenses/re4_tweaks.txt.
 #include "extras.h"
 #include "volume-mix.h"
 #include <algorithm>
