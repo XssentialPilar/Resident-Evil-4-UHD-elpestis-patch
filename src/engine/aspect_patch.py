@@ -8,7 +8,7 @@ from pe import checksum, install, sha
 from display_patch import TEXT_RAW, TEXT_VA, jump, read_stub
 from timing_patch import omit_relocated_operands
 
-V15_HASH = "9d594d7934137bed6e101023271c216cd071c91626ae2fd095cd22f9f86a71db"
+V15_HASH = "3aef836fbdbcd4c17bbd63547a8e23d7d719294148465d0fd642bc283dfdb9d9"
 PREVIEW_HASH = "1f744d3b4e744ea4463ed5b51d5ccebf1f689509147391f3b07015ff593b5f04"
 FRAMING_PREVIEW_HASH = "6d0f07fc8e36da76258f5d77a9b8c4498dc108b2a7c5dedcca78baa0d0746ec6"
 GAMEPLAY_HASH = "4a05a0353c686fbe7008da2c7628b7fcc4910f95ada6e9a93f15ecf66553aaa6"

@@ -8,7 +8,7 @@ from monitor_patch import make as make_v5
 from display_patch import TEXT_RAW, TEXT_VA, jump, read_stub
 from timing_patch import omit_relocated_operands
 
-V5_HASH = "9eae6251613ba738ffb55adbd3fd740d54ac290628053243bc3bbf6b6f80fd2e"
+V5_HASH = "b49b8ed6234e8b6e8d80780bd7f2d188ec13c871b0d0126ddfdcce7c7736aa12"
 PREVIEW_HASH = "d3caf9f100f19abf63407ce39b040f91b10c3db206a25a91219467ee868acc54"
 V6_HASH = "d786d200d8f3bad0b256c6f21d45fd8cf157a3cf1fe3e9eea17e754d015a6c7b"
 V7_FIRST_HASH = "d36e038d8c9040bbbf25c339e5c6d4d7a40e81c4603bec8011210a13403230af"

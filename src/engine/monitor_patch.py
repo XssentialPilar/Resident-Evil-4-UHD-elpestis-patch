@@ -8,7 +8,7 @@ from frame_pacing_patch import make as make_v4
 from pe import checksum, install, sha
 from display_patch import TEXT_RAW, TEXT_VA, jump, read_stub
 
-V4_HASH = "42a1f75222c3596cf4b3918d6c68d529f3ec149f22cb8c5afe4a644ec21309ae"
+V4_HASH = "92bca04e92ddf66816db128e1fcadf846817c9a794dc4d528da4dc5a94d58c5e"
 CAVE = 0x96A8A0
 LIMIT = 0x96B300
 

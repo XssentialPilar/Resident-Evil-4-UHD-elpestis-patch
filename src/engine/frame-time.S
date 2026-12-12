@@ -21,6 +21,7 @@ _frame_time:
     .long menu_timeout - _frame_time
     .long drop_gravity - _frame_time
     .long drop_position - _frame_time
+    .long commit_exit - _frame_time
 
 .macro game_offset pc, address
     .long \address - (BLOCK + \pc - _frame_time)
@@ -123,35 +124,33 @@ input_rate_ready:
     subsd xmm1, xmm2
     movsd [ecx + INPUT_PHASE], xmm1
 
-    # Allow a larger step after sustained slow frames. A single hitch uses
-    # the previous cadence and leaves the difference in the accumulator.
+    # Honor the current sample up to the engine limit regardless of the
+    # preceding frame rate. Cadence only governs recovery from longer stalls.
     movsd xmm1, [ecx + CADENCE]
-    movapd xmm2, xmm0
-    .byte 0xf2, 0x0f, 0x5d, 0x92
+    .byte 0xf2, 0x0f, 0x10, 0x9a
     .long step_max - constants
-    subsd xmm2, xmm1
-    .byte 0xf2, 0x0f, 0x59, 0x92
-    .long adaptation - constants
-    addsd xmm2, xmm1
-    movsd [ecx + CADENCE], xmm2
-    addsd xmm1, xmm1
-    .byte 0xf2, 0x0f, 0x5f, 0x8a
-    .long step_30 - constants
-    .byte 0xf2, 0x0f, 0x5d, 0x8a
-    .long step_max - constants
-
-    # Process this frame first, then repay at most 25% of the normal step
-    # within the stable range. Never emit more time than has elapsed.
     movapd xmm2, xmm0
-    minsd xmm2, xmm1
-    movapd xmm3, xmm1
-    subsd xmm3, xmm2
-    movapd xmm4, xmm2
+    minsd xmm2, xmm3
+    # Include the part above the simulation cap in the cadence estimate.
+    # Two steps are the most a slow/fast pair can process together.
+    movapd xmm4, xmm3
+    addsd xmm4, xmm3
+    minsd xmm4, xmm0
+    subsd xmm4, xmm1
     .byte 0xf2, 0x0f, 0x59, 0xa2
-    .long recovery - constants
-    minsd xmm3, xmm4
+    .long adaptation - constants
+    addsd xmm4, xmm1
+    movsd [ecx + CADENCE], xmm4
+
+    # A short frame following a hitch can repay up to one recent average
+    # frame, capped by the remaining step headroom.
+    ucomisd xmm2, xmm5
+    jbe store_step
+    subsd xmm3, xmm2
+    minsd xmm3, xmm1
     minsd xmm3, [ecx + DEBT]
     addsd xmm2, xmm3
+store_step:
     movsd [ecx + SIMULATED], xmm2
     movsd xmm4, [ecx + DEBT]
     addsd xmm4, xmm0
@@ -170,6 +169,7 @@ input_rate_ready:
     pop edx
     pop ecx
     pop eax
+commit_exit:
     relative_jump 0x654ad5
 
 timed_repeat:
@@ -274,7 +274,6 @@ step_max:    .double 0.10
 input_max:   .double 0.25
 long_gap:    .double 0.75
 adaptation:  .double 0.125
-recovery:    .double 0.25
 hz_30:       .double 30.0
 
 

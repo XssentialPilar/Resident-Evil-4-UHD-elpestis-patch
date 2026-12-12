@@ -32,8 +32,42 @@ blend_slot:
     call table_pc
 table_pc:
     pop eax
-    .byte 0x8d, 0x84, 0x08
+    .byte 0x8d, 0x80
     address_from eax, table_pc, BLEND_STATE
+    # Keep up to 16 colliding fractional counters. A reset can leave a
+    # hole before a live entry, so always check for an exact match first.
+    push ebx
+    push edi
+    push esi
+    lea edi, [eax + ecx]
+    mov ebx, 16
+slot_probe:
+    lea esi, [eax + ecx]
+    cmp [esi], edx
+    je slot_found
+    cmp dword ptr [edi], 0
+    je slot_advance
+    cmp dword ptr [esi], 0
+    je slot_candidate
+    # Prefer the oldest frame stamp when the probe range is full.
+    push ecx
+    mov ecx, [esi + 8]
+    sub ecx, [edi + 8]
+    pop ecx
+    jns slot_advance
+slot_candidate:
+    mov edi, esi
+slot_advance:
+    add ecx, 16
+    and ecx, 0x7ff0
+    dec ebx
+    jnz slot_probe
+    mov esi, edi
+slot_found:
+    mov eax, esi
+    pop esi
+    pop edi
+    pop ebx
     ret
 
 reset_blend:

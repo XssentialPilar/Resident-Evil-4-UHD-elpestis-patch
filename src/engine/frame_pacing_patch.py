@@ -8,9 +8,10 @@ from pe import checksum, install, sha
 from display_patch import TEXT_RAW, TEXT_VA, jump, read_stub
 from timing_patch import make as make_v3, omit_relocated_operands
 
-V3_HASH = "ef760cc3fe3aed529ff6e6b3859ea9e7a35b12264c42d527e195a7e3be36662c"
+V3_HASH = "10d1edcf448f446f65b35f4608cb4f4852b3afcb813058ea15f578cf0adab197"
 CAVE = 0x749600
-CAVE_LIMIT = 0x749B00
+CAVE_LIMIT = 0x749920
+FRAME_TABLE = struct.Struct("<6I")
 STATE_RVA = 0x137D000
 V3_STATE_SIZE = 0x8000
 CLOCK_PAGE_SIZE = 0x1000
@@ -22,10 +23,13 @@ def make(root):
         raise ValueError("Expected the verified native RE4 v3")
     image = bytearray(baseline)
     code = read_stub((root / "frame-time.obj").read_bytes())
-    if len(code) < 20 or CAVE + len(code) > CAVE_LIMIT:
+    if len(code) < FRAME_TABLE.size or CAVE + len(code) > CAVE_LIMIT:
         raise ValueError("Frame clock stub is outside its audited region")
-    frame_entry, repeat_entry, timeout_entry, gravity_entry, drop_entry = (
-        CAVE + relative for relative in struct.unpack_from("<5I", code)
+    entries = FRAME_TABLE.unpack_from(code)
+    if not all(FRAME_TABLE.size <= entry < len(code) for entry in entries):
+        raise ValueError("Invalid frame clock entry offsets")
+    frame_entry, repeat_entry, timeout_entry, gravity_entry, drop_entry, _ = (
+        CAVE + relative for relative in entries
     )
 
     def write(address, old, new):

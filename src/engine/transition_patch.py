@@ -3,11 +3,12 @@
 import struct
 
 from display_patch import TEXT_RAW, TEXT_VA, jump, read_stub
+from frame_pacing_patch import CAVE as FRAME_CAVE, CAVE_LIMIT, FRAME_TABLE
 from pe import checksum, sha
 
 
-BASELINE_SHA = "68afde6921fe428b1e2d660cedc945456f627785b51b2f6cf51c8764296e3a17"
-CAVE = 0x749920
+BASELINE_SHA = "980b10098470ca9dc92fec6bc8a26b3e3332d9880e9bd847ebeae297a59fc509"
+CAVE = CAVE_LIMIT
 CAVE_END = 0x749B00
 
 
@@ -30,7 +31,10 @@ def apply(baseline, stub):
 
     replace(CAVE, b"\xcc" * len(code), code)
     replace(0x654A5F, bytes.fromhex("e9 2b 21 0f 00"), jump(0x654A5F, CAVE + pace))
-    replace(0x7497D4, bytes.fromhex("e9 fc b2 f0 ff"), jump(0x7497D4, CAVE + commit))
+    frame_exit = FRAME_CAVE + FRAME_TABLE.unpack_from(image, FRAME_CAVE - TEXT_VA + TEXT_RAW)[-1]
+    if not FRAME_CAVE + FRAME_TABLE.size <= frame_exit <= CAVE - 5:
+        raise ValueError("Frame clock exit outside reserved code space")
+    replace(frame_exit, jump(frame_exit, 0x654AD5), jump(frame_exit, CAVE + commit))
 
     # Each suspend owns one hold until its matching signal. Frame duration
     # can change between the two calls, even on the same menu transition.

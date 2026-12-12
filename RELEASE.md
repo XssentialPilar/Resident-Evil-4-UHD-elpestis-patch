@@ -1,15 +1,21 @@
-# Elpestis Patch v1.0.5
+# Elpestis Patch v1.0.6
 
-Smoother spatial audio and reliable menu transitions for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
+Gameplay timing and animation fixes for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
 
 ## Download and install
 
 1. Close the game.
-2. Run **Elpestis-Patch-v1.0.5-Windows.exe** and select the installer language.
+2. Run **Elpestis-Patch-v1.0.6-Windows.exe** and select the installer language.
 3. Select the Steam game folder and choose **Install or repair the patch**.
 4. Launch Resident Evil 4 from Steam after setup completes.
 
 ## Changes
+
+- Ordinary gameplay now tracks elapsed time through rapid changes in frame rate. Frames of up to 100 ms advance the simulation by their measured duration. Longer stalls can recover over subsequent frames when there is enough time within the 100 ms limit.
+- Simultaneous animation blends preserve fractional progress when their motion instances map to the same timing slot.
+- Menu countdowns and input repeats use their own clock. Room entry events retain the previous transition timing. Pauses and room changes clear pending recovery.
+
+## Retained fixes
 
 - Positional voices fade more gradually behind obstacles. Quiet sources retain enough level to survive rounding in the effects mixer.
 - Stereo ambience keeps a diffuse background level while the directional component follows openings. Changes in cover and brief gaps in geometry measurements fade smoothly.

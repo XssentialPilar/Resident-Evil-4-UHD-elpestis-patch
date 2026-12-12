@@ -1,4 +1,4 @@
-# Build and verify v1.0.5
+# Build and verify v1.0.6
 
 ## Supported build
 
@@ -7,9 +7,9 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | File | SHA-256 |
 | --- | --- |
 | Original Steam executable | `19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a` |
-| Patched executable | `7c38f6ae982527d22b495e2a8a0b6f17b711d2f0dea78a59ae20a253fb1672cb` |
-| Verified release loader | `57997b2e2e944fb857f5c3425a48a1b31581c5720d24b365158e06e099075af3` |
-| v1.0.5 Windows installer | `fd92676d916185ff3e68db4ce88f220bc047393286f35f24cdcbe00bbd503177` |
+| Patched executable | `11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd` |
+| Verified release loader | `01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd` |
+| v1.0.6 Windows installer | `undefined` |
 
 The installer contains the patched game executable, a small restoration delta for earlier installs, and the patch's companion DLL. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
@@ -35,8 +35,8 @@ The compiler flags preserve the aspect model's scalar memory accesses and genera
 ## Verify the release installer
 
 ```powershell
-Get-FileHash .\dist\Elpestis-Patch-v1.0.5-Windows.exe -Algorithm SHA256
-python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.5-Windows.exe $stockExe
+Get-FileHash .\dist\Elpestis-Patch-v1.0.6-Windows.exe -Algorithm SHA256
+python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.6-Windows.exe $stockExe
 ```
 
 The release test verifies the installer, engine, and companion DLL digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
@@ -52,6 +52,8 @@ Use the same x86 compiler as the installer build. The frame pacing, monitor, asp
 | `tests/aspect.cpp` | Test source and `src/engine/aspect-model.cpp` | `-std=c++20 -municode -Isrc/engine -fno-slp-vectorize` |
 | `tests/acoustics.cpp` | Test source and `src/engine/acoustics-model.cpp` | `-std=c++17 -Isrc/engine -fno-math-errno` |
 | `tests/options.cpp` | Test source and the `LOADER_SOURCES` in `tools/build_release.py`, excluding `dinput8.cpp` | `-std=c++17 -municode -Isrc/options` |
+
+The frame test runs the patched x86 routines with synthetic elapsed times. Its variable-rate profiles end during the oscillation so a stable recovery period cannot hide sustained slow motion. It also checks simultaneous animation blends, room entry timing, menu timers, and input repeat. A live gameplay test is still needed to evaluate how stutters look and feel.
 
 ## Source layout
 

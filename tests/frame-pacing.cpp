@@ -14,6 +14,7 @@
 #include <vector>
 
 extern "C" float run_gravity(void* entry, float speed);
+extern "C" float run_blend(void* entry, void* motion);
 extern "C" void run_box(void* entry, void* gameState, void* model, float angle);
 extern "C" double run_clock(void* entry, double wallTime);
 extern "C" unsigned run_pace(void* entry, double wallTime, double configuredStep);
@@ -22,6 +23,21 @@ extern "C" unsigned run_hold(void* entry, uint8_t* counters, unsigned* repeatBit
 
 asm(R"(
 .text
+.globl _run_blend
+_run_blend:
+    pushl %ebp
+    movl %esp, %ebp
+    subl $0xe4, %esp
+    pushl %esi
+    pushl %edi
+    movl 12(%ebp), %edx
+    movl %edx, %edi
+    call *8(%ebp)
+    flds -0xe4(%ebp)
+    popl %edi
+    popl %esi
+    leave
+    ret
 .globl _run_gravity
 _run_gravity:
     flds 8(%esp)
@@ -259,9 +275,11 @@ static ScenarioResult drive(unsigned mode, std::span<const double> steps, bool c
     unsigned inputTicks = 0;
     double expectedInputTicks = 0;
     for (const double dt : steps) {
+        const auto previous = read_state();
+        const auto budget = dt > 0 ? std::min(previous.debt, previous.cadence) : 0.;
         const double applied = run_clock(at(0x746ba7), dt);
         const Clock clock = read_state();
-        if (!(applied >= 0 && applied <= 0.100000001) || applied > dt * 1.250000001 ||
+        if (!(applied >= 0 && applied <= 0.100000001) || applied > dt + budget + eps ||
             std::abs(applied - clock.simulated) > eps || clock.inputTicks > 15 ||
             clock.inputPhase < 0 || clock.inputPhase >= 1 || clock.debt > 0.75000001)
             throw std::runtime_error("Out-of-range native simulation or input state");
@@ -282,6 +300,78 @@ static ScenarioResult drive(unsigned mode, std::span<const double> steps, bool c
     if (checkAllTime && std::abs(inputTicks - expectedInputTicks) > 1.000001)
         throw std::runtime_error("Hold clock discarded fractional input");
     return result;
+}
+
+// Stop while frame times are still oscillating. A steady tail masks lag by
+// giving the clock time to drain a backlog that grew throughout gameplay.
+static void verify_live_speed() {
+    bool failed = false;
+    const auto exercise = [&](const char* name, unsigned mode, std::vector<double> pattern,
+                              double peakDebt = 0.) {
+        reset(mode);
+        auto* pacing = at(0x654a5f);
+        const auto threshold = mode ? 1. / mode : 0.;
+        for (int i = 0; i < 40; ++i)
+            if (!run_pace(pacing, std::max(.004, threshold + .0001), threshold))
+                throw std::runtime_error("Warmup frame rejected");
+        const double initialDiscard = read_state().abandoned;
+        double elapsed = 0, simulated = 0, worst = 0;
+        for (int i = 0; i < 200; ++i) {
+            for (const auto dt : pattern) {
+                if (!run_pace(pacing, dt, threshold))
+                    throw std::runtime_error("Eligible frame rejected");
+                const auto clock = read_state();
+                elapsed += dt;
+                simulated += clock.simulated;
+                worst = std::max(worst, elapsed - simulated);
+                if (clock.simulated > .1 + eps || simulated > elapsed + eps ||
+                    std::abs(clock.menuStep - 30 * dt) > 1e-5)
+                    throw std::runtime_error("Gameplay step or UI clock out of bounds");
+            }
+            if (i >= 10 && std::abs(elapsed - simulated) > eps) failed = true;
+        }
+        std::printf("%s: %.3f / %.3f s (%.2f%%), peak lag %.2f ms\n",
+                    name, simulated, elapsed, 100 * simulated / elapsed, worst * 1000);
+        if (worst > peakDebt + eps || read_state().abandoned > initialDiscard + eps ||
+            std::abs(elapsed - simulated) > eps) failed = true;
+    };
+    exercise("Fast jitter", 0, {.002, .016, .003, .027});
+    exercise("Alternating", 0, {.085, .005});
+    exercise("Bursts", 0, {.085, .005, .005, .005});
+    exercise("60 limit", 60, {.076, .017, .017});
+    exercise("30 limit", 30, {.097, .034, .034});
+    exercise("Recurring stalls", 0, {.120, .004, .004, .004}, .020);
+    exercise("Heavy alternation", 0, {.150, .005}, .105);
+    std::vector<double> jitter;
+    uint32_t seed = 0x12ac4;
+    for (int i = 0; i < 127; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        jitter.push_back(.001 + (seed >> 16) * (.099 / 65535.));
+    }
+    exercise("Irregular 1-100 ms", 0, jitter);
+    if (failed) throw std::runtime_error("Sustained variable frames lost gameplay time");
+}
+
+static void verify_concurrent_blends() {
+    reset(0);
+    // These aligned instances share the same original motion hash. Each
+    // must keep its fractional progress even when the byte counter rounds up.
+    constexpr uint32_t first = 0xd10000;
+    for (unsigned i = 0; i < 8; ++i)
+        put((first ^ (i * 0x8040)) + 0xc4, uint16_t{0x0404});
+    unsigned frame = 0;
+    float elapsed = 0;
+    for (float step : {.25f, .5f, .125f, .625f, .5f, 1.5f, .5f}) {
+        put(game + 0x530c, ++frame);
+        put(game + 0x70, step / 2);
+        elapsed += step;
+        for (unsigned i = 0; i < 8; ++i) {
+            auto* motion = at(first ^ (i * 0x8040));
+            const float weight = run_blend(at(0x65f32c), motion);
+            if (weight != elapsed / 4 || run_blend(at(0x65f32c), motion) != weight)
+                throw std::runtime_error("Concurrent motion blends lost fractional progress");
+        }
+    }
 }
 
 static void verify_menu(unsigned mode, double rate) {
@@ -362,6 +452,9 @@ int wmain(int argc, wchar_t** argv) {
         VirtualAlloc(nullptr, 0x1386000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
     if (!base || base == 0x400000) return 2;
     read_code(file, 0x749600, 0x500);
+    read_code(file, 0x746bd0, 0x230);
+    read_code(file, 0x65f32c, 5);
+    put(0x65f366, uint8_t{0xc3});
     read_code(file, 0x746ba7, 5);
     read_code(file, 0x746b8f, 0x0a);
     read_code(file, 0x654a5f, 5);
@@ -397,6 +490,8 @@ int wmain(int argc, wchar_t** argv) {
     try {
         verify_task_resume();
         verify_room_transition();
+        verify_live_speed();
+        verify_concurrent_blends();
         unsigned tested = 0;
         for (const unsigned mode : {0u, 30u, 60u}) {
             for (const double rate : {20, 30, 60, 90, 144, 180, 240, 360}) {
@@ -418,6 +513,9 @@ int wmain(int argc, wchar_t** argv) {
         reset(0);
         run_clock(at(0x746ba7), 1.0/180);
         run_clock(at(0x746ba7), 0.19);
+        const auto pending = read_state().debt;
+        if (run_clock(at(0x746ba7), 0) != 0 || read_state().debt != pending)
+            throw std::runtime_error("Zero elapsed time drained pending simulation");
         run_clock(at(0x746ba7), 2);
         auto suspended = read_state();
         if (suspended.debt > eps || suspended.abandoned < 2 || suspended.resets != 2)
@@ -429,8 +527,17 @@ int wmain(int argc, wchar_t** argv) {
         if (read_state().debt > eps || read_state().resets != 3)
             throw std::runtime_error("Inventory inherited gameplay time");
 
+        run_clock(at(0x746ba7), .230);
+        put(game + 0x501c, uint32_t{0});
+        if (std::abs(run_clock(at(0x746ba7), .004) - .004) > eps || read_state().debt > eps)
+            throw std::runtime_error("Gameplay inherited inventory time");
+        run_clock(at(0x746ba7), .175);
+        put(game + 0x4fac, uint16_t{0x101});
+        if (std::abs(run_clock(at(0x746ba7), .006) - .006) > eps || read_state().debt > eps)
+            throw std::runtime_error("New room inherited pending time");
+
         verify_objects();
-        std::printf("Task resume, room transition timing, %u frame profiles, 15 input/countdown combinations, "
+        std::printf("Concurrent blends, task resume, room transition timing, %u recovery profiles, 15 input/countdown combinations, "
                     "suspension, inventory, treasure fall and chest pose passed.\n", tested);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

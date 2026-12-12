@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "src" / "engine"
 SETUP = ROOT / "src" / "setup"
 ORIGINAL_SHA = "19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a"
-PATCHED_SHA = "7c38f6ae982527d22b495e2a8a0b6f17b711d2f0dea78a59ae20a253fb1672cb"
-RELEASE_LOADER_SHA = "57997b2e2e944fb857f5c3425a48a1b31581c5720d24b365158e06e099075af3"
+PATCHED_SHA = "11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd"
+RELEASE_LOADER_SHA = "01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd"
 RELEASE_LOADER_EPOCH = "1796444644"
 RELEASE_PAYLOAD_EPOCH = 1796451248
-RELEASE_INSTALLER_SHA = "fd92676d916185ff3e68db4ce88f220bc047393286f35f24cdcbe00bbd503177"
-INSTALLER = "Elpestis-Patch-v1.0.5-Windows"
+RELEASE_INSTALLER_SHA = "a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63"
+INSTALLER = "Elpestis-Patch-v1.0.6-Windows"
 ENGINE_MODELS = {
     "aspect-model.cpp": "-fno-slp-vectorize",
     "acoustics-model.cpp": "-fno-math-errno",
