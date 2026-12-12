@@ -1,4 +1,7 @@
 #include "extras.h"
+#ifdef ELP_PS_HID
+#include "ps-hid.h"
+#endif
 #include "language-options.h"
 #include "native-options.h"
 #include "volume-mix.h"
@@ -228,7 +231,33 @@ int wmain(int argc, wchar_t** argv)
     check(iniFile.native().size() < std::size(ini), "Temporary settings path fits");
     std::filesystem::create_directories(iniFile.parent_path());
     std::wcscpy(ini, iniFile.c_str());
+#ifdef ELP_PS_HID
+    // Exercise the original calling conventions with an absent optional HID runtime.
+    use<decltype(&nativePadRead)>(at(0x1710ca8))=[](DWORD i,XINPUT_STATE* s) WINAPI -> DWORD {
+        *s={}; s->dwPacketNumber=900+i; return ERROR_SUCCESS;
+    };
+    use<decltype(&nativePadWrite)>(at(0x1710ca4))=[](DWORD i,XINPUT_VIBRATION* v) WINAPI -> DWORD {
+        return 800+i+v->wRightMotorSpeed;
+    };
+    use<decltype(&nativePadCaps)>(at(0x1710cac))=[](DWORD i,DWORD flags,XINPUT_CAPABILITIES*) WINAPI -> DWORD {
+        return 700+i+flags;
+    };
+#endif
     check(installExtras(image, ini, INVALID_HANDLE_VALUE), "Install on the re-based image");
+#ifdef ELP_PS_HID
+    XINPUT_STATE slotState{};
+    XINPUT_VIBRATION vibration{1,2};
+    XINPUT_CAPABILITIES caps{};
+    for (DWORD i=0; i<4; ++i) {
+        check(!reinterpret_cast<decltype(&nativePadRead)>(at(0xa6b190))(i,&slotState) &&
+              slotState.dwPacketNumber==900+i, "Read delegates to the original XInput slot");
+        check(reinterpret_cast<decltype(&nativePadWrite)>(at(0xa6b18a))(i,&vibration)==802+i,
+              "Feedback delegates to the original XInput slot");
+        check(reinterpret_cast<decltype(&nativePadCaps)>(at(0xa6b196))(i,1,&caps)==701+i,
+              "Capability requests preserve flags and slot");
+    }
+    std::puts("PASS re-based XInput calls on four slots without the optional runtime");
+#endif
     use<BYTE*>(at(0xc66cec)) = menu;
     use<BYTE*>(at(0xc06f3c)) = work;
     use<BYTE*>(at(0xc06f40)) = systemSave;

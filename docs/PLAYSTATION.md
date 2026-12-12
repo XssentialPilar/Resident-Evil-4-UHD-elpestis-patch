@@ -2,10 +2,12 @@
 
 The Windows installer includes the PS4-style button artwork in the companion DLL. Use a supported controller to switch prompts while playing or browsing the menus. The patch keeps your button assignments and supports all three native layouts.
 
+See [PlayStation controller support](CONTROLLERS.md) for device routing, USB and Bluetooth setup, motion, touch and feedback settings.
+
 ## Behavior
 
 * The active gamepad chooses the presentation. The Controls row, its help text and the reload hint follow the selected game language. Mouse movement restores mouse legends and keeps the last gamepad's name. An Xbox input returns both controller strings to the game's own localization lookup.
-* DirectInput matches the active Sony product GUID for DualShock 3, DualShock 4, the DS4 wireless adapter, DualSense and DualSense Edge. For XInput the game provides the slot that changed. The companion queries [Steam Input](https://partner.steamgames.com/doc/api/ISteamInput#GetControllerForGamepadIndex) for the handle and device type on that slot. It never infers the active pad from the list of connected USB devices.
+* DirectInput matches the active product GUID against a catalog of Sony, licensed and adapter IDs. The HID module also assigns supported PlayStation controllers to free input slots. For XInput the game provides the slot that changed. The companion queries [Steam Input](https://partner.steamgames.com/doc/api/ISteamInput#GetControllerForGamepadIndex) for the handle and device type on that slot. The last active input determines which icons are shown.
 * A mapper that exposes only an anonymous virtual Xbox controller can hide the physical model. In Bin32/dinput8.ini under [CONTROLLER], PromptStyle=auto is the default. PromptStyle=playstation forces the PlayStation set for all gamepads. PromptStyle=original disables the replacement. Restart after editing the file. Changing pads during play requires no restart.
 * PromptTrace=1 enables diagnostic records in dinput8.ini.prompts.log next to the DLL. The normal setting is off.
 

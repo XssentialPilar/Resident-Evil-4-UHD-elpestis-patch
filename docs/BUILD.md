@@ -8,10 +8,12 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | --- | --- |
 | Original Steam executable | `19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a` |
 | Patched executable | `11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd` |
-| Verified release loader | `75b861d1cc9b6746d7bd9f6acddbe9a3be9153f42e0bf0450963eb89235421a1` |
-| v1.0.7 Windows installer | `9ede1c4291329ccf68e953d4c86f3dd87198199d965cf2588c6ad498323a3005` |
+| Verified release loader | `ae7eac967eb4f8597030b3218c89d2f97f3057adb67a05cc792963eed2910839` |
+| SDL x86 runtime | `2aee8bc9b9dc4fdb00890013ab872dbdd4f04c2c474f9d6f96c116835d0d6ef8` |
+| SDL license | `1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd` |
+| v1.0.7 Windows installer | `ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2` |
 
-The installer contains the patched game executable, a small restoration delta for earlier installs, and the patch's companion DLL. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
+The refreshed v1.0.7 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The original v1.0.7 tag preserves the first installer. For the refreshed build, use the source commit linked in the release notes. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
 ## Build the installer
 
@@ -22,12 +24,14 @@ Set `$stockExe` to a copy of the original executable with the first SHA-256 in t
 ```powershell
 git clone https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch.git
 cd Resident-Evil-4-UHD-elpestis-patch
-git switch --detach v1.0.7
+git switch main
 $stockExe = 'C:\Path\To\Original\bio4.exe'
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 Get-FileHash -LiteralPath $stockExe -Algorithm SHA256
 python tools/build_release.py $stockExe --iscc $iscc
 ```
+
+The first build downloads the pinned SDL 3.4.22 source and x86 runtime archives. For an offline build, place both unmodified archives in `dist/sdl-cache` or pass `--cache PATH`. The builder verifies both SHA-256 digests before extracting the headers, runtime and license. Add `--test-controllers` to run virtual controller and haptic signal tests.
 
 The command compiles the x86 assembly stubs, C++ models, and companion DLL from the repository and packages them using the installer sources. It checks the resulting engine, DLL, and installer against the fingerprints above. The installer and `SHA256SUMS.txt` are written to `dist/` after a successful build.
 
@@ -42,7 +46,7 @@ Get-FileHash .\dist\Elpestis-Patch-v1.0.7-Windows.exe -Algorithm SHA256
 python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.7-Windows.exe $stockExe
 ```
 
-To also verify upgrades from the previous release, append `--previous .\dist\Elpestis-Patch-v1.0.6-Windows.exe` to the test command. The test checks both an intact restore point and a missing backup.
+To also verify upgrades from the previous release, append `--previous .\dist\Elpestis-Patch-v1.0.6-Windows.exe` to the test command. To test the earlier v1.0.7 installer, also pass `--original107 PATH` with the original installer saved separately. The test checks both an intact restore point and a missing backup.
 
 The release test checks this guide's checksum table against the builder, then verifies the installer, engine, and companion DLL digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
 
@@ -58,13 +62,13 @@ Use the same x86 compiler as the installer build. The frame pacing, monitor, asp
 | `tests/acoustics.cpp` | Test source and `src/engine/acoustics-model.cpp` | `-std=c++17 -Isrc/engine -fno-math-errno` |
 | `tests/options.cpp` | Test source and the `LOADER_SOURCES` in `tools/build_release.py`, excluding `dinput8.cpp` | `-std=c++17 -municode -Isrc/options -Idist/test -DELP_PS_PROMPTS -lbcrypt` |
 
-For the options test generate the same include used in the installer build, then compile the sources with the PlayStation feature enabled.
+For the options test, generate the same include used in the installer build and compile the sources with the PlayStation features enabled. Run the release builder first to populate the SDL archive cache.
 
 ```powershell
 New-Item -ItemType Directory -Force dist/test
-python -c "from tools.build_release import ROOT, write_prompt_data as emit; p=ROOT/'src/prompts'; emit(p/'atlas-layout.inc',p/'atlas.png',ROOT/'dist/test/ps-data.inc')"
+python -c "from tools.build_release import ROOT, prepare, write_prompt_data as emit; prepare(ROOT/'dist/sdl-cache',ROOT/'dist/test'); p=ROOT/'src/prompts'; emit(p/'atlas-layout.inc',p/'atlas.png',ROOT/'dist/test/ps-data.inc')"
 $inputs = python -c "from tools.build_release import LOADER_SOURCES as names; [print('src/options/'+n) for n in names if n != 'dinput8.cpp']"
-i686-w64-mingw32-clang++ -O2 -static -std=c++17 -municode -Isrc/options -Idist/test -DELP_PS_PROMPTS tests/options.cpp $inputs -lbcrypt -o dist/test/options.exe
+i686-w64-mingw32-clang++ -O2 -static -std=c++17 -municode -Isrc/options -Idist/test -DELP_PS_PROMPTS -DELP_PS_HID -Idist/test/include tests/options.cpp $inputs src/options/ps-hid.cpp src/options/ps-haptics.cpp -lbcrypt -lsetupapi -lole32 -luuid -lksguid -lcomctl32 -o dist/test/options.exe
 & ./dist/test/options.exe 'C:\Path\To\Patched\bio4.exe'
 ```
 

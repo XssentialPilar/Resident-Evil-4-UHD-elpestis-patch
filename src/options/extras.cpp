@@ -3,6 +3,9 @@
 #include "native-options.h"
 #ifdef ELP_PS_PROMPTS
 #include "ps-prompts.h"
+#ifdef ELP_PS_HID
+#include "ps-hid.h"
+#endif
 #endif
 #include <algorithm>
 #include <cstdint>
@@ -161,6 +164,13 @@ struct Hook {
     unsigned absoluteOperand = 0;
 };
 const Hook hooks[] = {
+#ifdef ELP_PS_HID
+    // Product filter and the three XInput 1.3 import thunks in the verified image.
+    {0x9669bd, 5, {0xe8,0xa9,0xf9,0xa9,0xff}, reinterpret_cast<Shim>(nativePadClaim), 0xe8},
+    {0xa6b18a, 6, {0xff,0x25,0xa4,0x0c,0x71,0x01}, reinterpret_cast<Shim>(nativePadWrite), 0xe9, 2},
+    {0xa6b190, 6, {0xff,0x25,0xa8,0x0c,0x71,0x01}, reinterpret_cast<Shim>(nativePadRead), 0xe9, 2},
+    {0xa6b196, 6, {0xff,0x25,0xac,0x0c,0x71,0x01}, reinterpret_cast<Shim>(nativePadCaps), 0xe9, 2},
+#endif
 #ifdef ELP_PS_PROMPTS
     {0x9eeedc, 6, {0xff, 0x25, 0x18, 0x0d, 0x71, 0x01}, shimPromptLoad, 0xe9, 2},
     {0x93c2c4, 5, {0xa1, 0x2c, 0xcb, 0x0e, 0x01}, shimPromptBind, 0xe8, 1},
@@ -596,6 +606,9 @@ bool installExtras(BYTE* image, const wchar_t* ini, HANDLE status)
     initLanguageOptions(image, iniPath);
 #ifdef ELP_PS_PROMPTS
     initPrompts(image, iniPath);
+#ifdef ELP_PS_HID
+    initPlayStationHID(image, iniPath);
+#endif
 #endif
     InterlockedExchange(&extrasMask, mask);
 
@@ -629,6 +642,9 @@ bool installExtras(BYTE* image, const wchar_t* ini, HANDLE status)
     }
 #ifdef ELP_PS_PROMPTS
     writeLog(status, "PlayStation prompt support installed.\r\n");
+#ifdef ELP_PS_HID
+    writeLog(status, "PlayStation HID preview installed.\r\n");
+#endif
 #endif
     writeLog(status, "Native Options > Extras, Sound and Languages installed.\r\n");
     return true;

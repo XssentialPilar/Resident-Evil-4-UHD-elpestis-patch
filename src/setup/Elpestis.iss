@@ -52,12 +52,17 @@ Name: pl; MessagesFile: "compiler:Languages\Polish.isl"
 Source: "{#PayloadDir}\bio4.payload"; Flags: dontcopy
 Source: "{#PayloadDir}\engine.restore"; Flags: dontcopy
 Source: "{#PayloadDir}\elpestis.dll"; Flags: dontcopy
+Source: "{#PayloadDir}\Elpestis-SDL3.dll"; Flags: dontcopy
+Source: "{#PayloadDir}\Elpestis-SDL3-LICENSE.txt"; Flags: dontcopy
 
 [Code]
 const
   OriginalSha = '{#OriginalSha}';
   PatchedSha = '{#PatchedSha}';
   LoaderSha = '{#LoaderSha}';
+  RuntimeSha = '{#RuntimeSha}';
+  LicenseSha = '{#LicenseSha}';
+  Original107LoaderSha = '75b861d1cc9b6746d7bd9f6acddbe9a3be9153f42e0bf0450963eb89235421a1';
   TimingLoaderSha = '01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd';
   PromptTestLoaderSha = 'b672aac7f4e13586a0eb273f6de1b237f64aaa8f400bc4a62d4886ec0e374071';
   AcousticPatchedSha = '7c38f6ae982527d22b495e2a8a0b6f17b711d2f0dea78a59ae20a253fb1672cb';
@@ -77,9 +82,9 @@ const
   InvalidAttributes = $FFFFFFFF;
 
 type
-  TFilePair = record
+  TFiles = record
     Game: String;
-    Loader: String;
+    Loader, Runtime, LicenseFile: String;
   end;
 
 var
@@ -293,20 +298,24 @@ begin
     Fail('IntegrityError');
 end;
 
-function FilePair(Game, Loader: String): TFilePair;
+function FileSet(Game, Loader, Runtime, LicenseFile: String): TFiles;
 begin
   Result.Game := Game;
   Result.Loader := Loader;
+  Result.Runtime := Runtime;
+  Result.LicenseFile := LicenseFile;
 end;
 
-function ReadPair(Paths: TFilePair): TFilePair;
+function ReadFiles(Paths: TFiles): TFiles;
 begin
-  Result := FilePair(Fingerprint(Paths.Game), Fingerprint(Paths.Loader));
+  Result := FileSet(Fingerprint(Paths.Game), Fingerprint(Paths.Loader),
+                    Fingerprint(Paths.Runtime), Fingerprint(Paths.LicenseFile));
 end;
 
-function SamePair(First, Second: TFilePair): Boolean;
+function SameFiles(First, Second: TFiles): Boolean;
 begin
-  Result := (First.Game = Second.Game) and (First.Loader = Second.Loader);
+  Result := (First.Game = Second.Game) and (First.Loader = Second.Loader) and
+            (First.Runtime = Second.Runtime) and (First.LicenseFile = Second.LicenseFile);
 end;
 
 function SavedPath(Store, Digest: String): String;
@@ -348,29 +357,48 @@ begin
     Result := Fingerprint(SavedPath(Store, Digest)) = Digest;
 end;
 
-function ReadRestorePoint(State, Store: String; var Previous: TFilePair): Boolean;
+function ReadRestorePoint(State, Store: String; Current: TFiles; var Previous: TFiles; var Legacy: Boolean): Boolean;
 var
   Lines: TArrayOfString;
 begin
   Result := False;
+  Legacy := False;
   if not LoadStringsFromFile(State, Lines) then
     Exit;
-  if GetArrayLength(Lines) <> 3 then
+  if GetArrayLength(Lines) = 3 then
+  begin
+    if Lines[0] <> 'ELPESTIS-2' then
+      Exit;
+    Legacy := True;
+    Previous := FileSet(Lines[1], Lines[2], Current.Runtime, Current.LicenseFile);
+    if Previous.Runtime = RuntimeSha then Previous.Runtime := Missing;
+    if Previous.LicenseFile = LicenseSha then Previous.LicenseFile := Missing;
+  end
+  else
+  begin
+    if GetArrayLength(Lines) <> 5 then
+      Exit;
+    if Lines[0] <> 'ELPESTIS-3' then
+      Exit;
+    Previous := FileSet(Lines[1], Lines[2], Lines[3], Lines[4]);
+  end;
+  if not ValidDigest(Previous.Game) or not ValidDigest(Previous.Loader) or
+     not ValidDigest(Previous.Runtime) or not ValidDigest(Previous.LicenseFile) then
     Exit;
-  if (Lines[0] <> 'ELPESTIS-2') or not ValidDigest(Lines[1]) or not ValidDigest(Lines[2]) then
-    Exit;
-  Previous := FilePair(Lines[1], Lines[2]);
   Result := StoredFileIsValid(Store, Previous.Game) and StoredFileIsValid(Store, Previous.Loader);
+  if Result and not Legacy then
+    Result := StoredFileIsValid(Store, Previous.Runtime) and StoredFileIsValid(Store, Previous.LicenseFile);
 end;
 
-procedure WriteRestorePoint(State, Store: String; Previous: TFilePair);
+procedure WriteRestorePoint(State, Store: String; Previous: TFiles);
 var
   Temp: String;
 begin
   SaveFile(Store, State, Fingerprint(State));
   Temp := TempIn(ExtractFileDir(State));
   try
-    if not SaveStringToFile(Temp, 'ELPESTIS-2'#13#10 + Previous.Game + #13#10 + Previous.Loader, False) then
+    if not SaveStringToFile(Temp, 'ELPESTIS-3'#13#10 + Previous.Game + #13#10 + Previous.Loader + #13#10 +
+       Previous.Runtime + #13#10 + Previous.LicenseFile, False) then
       Fail('FileError');
     AtomicCopy(Temp, State, Fingerprint(Temp));
   finally
@@ -386,13 +414,14 @@ end;
 
 function IsPatchLoader(Sha: String): Boolean;
 begin
-  Result := (Sha = LoaderSha) or (Sha = TimingLoaderSha) or (Sha = PromptTestLoaderSha) or
+  Result := (Sha = LoaderSha) or (Sha = Original107LoaderSha) or
+            (Sha = TimingLoaderSha) or (Sha = PromptTestLoaderSha) or
             (Sha = AcousticLoaderSha) or
             (Sha = SchedulerLoaderSha) or (Sha = LanguageLoaderSha) or
             (Sha = TransitionLoaderSha) or (Sha = PreviousLoaderSha);
 end;
 
-function InitialRestorePoint(Paths, Current: TFilePair; Store: String): TFilePair;
+function InitialRestorePoint(Paths, Current: TFiles; Store: String): TFiles;
 var
   Original, Patched: String;
 begin
@@ -419,6 +448,8 @@ begin
   end;
   if IsPatchLoader(Current.Loader) then
     Result.Loader := Missing;
+  if Current.Runtime = RuntimeSha then Result.Runtime := Missing;
+  if Current.LicenseFile = LicenseSha then Result.LicenseFile := Missing;
 end;
 
 procedure RemoveFile(Path: String);
@@ -448,43 +479,50 @@ begin
     AtomicCopy(Source, Target, Digest);
 end;
 
-procedure InstallPair(Paths, Current, Desired, Source: TFilePair; Store, RetireState: String);
-var
-  ChangedGame, ChangedLoader, Recovered: Boolean;
+procedure ApplyChange(Path, Source, Current, Desired: String; var Changed: Boolean);
 begin
-  if not SamePair(ReadPair(Paths), Current) then
+  if Current <> Desired then
+  begin
+    PutFile(Path, Source, Desired);
+    Changed := True;
+  end;
+end;
+
+procedure UndoChange(Path, Store, Digest: String; Changed: Boolean; var Recovered: Boolean);
+begin
+  if Changed then
+  try
+    PutFile(Path, SavedPath(Store, Digest), Digest);
+  except
+    Recovered := False;
+  end;
+end;
+
+procedure InstallFiles(Paths, Current, Desired, Source: TFiles; Store, RetireState: String);
+var
+  ChangedGame, ChangedLoader, ChangedRuntime, ChangedLicense, Recovered: Boolean;
+begin
+  if not SameFiles(ReadFiles(Paths), Current) then
     Fail('FilesInUse');
   ChangedGame := False;
   ChangedLoader := False;
+  ChangedRuntime := False;
+  ChangedLicense := False;
   try
-    if Current.Loader <> Desired.Loader then
-    begin
-      PutFile(Paths.Loader, Source.Loader, Desired.Loader);
-      ChangedLoader := True;
-    end;
-    if Current.Game <> Desired.Game then
-    begin
-      PutFile(Paths.Game, Source.Game, Desired.Game);
-      ChangedGame := True;
-    end;
-    if not SamePair(ReadPair(Paths), Desired) then
+    ApplyChange(Paths.LicenseFile, Source.LicenseFile, Current.LicenseFile, Desired.LicenseFile, ChangedLicense);
+    ApplyChange(Paths.Runtime, Source.Runtime, Current.Runtime, Desired.Runtime, ChangedRuntime);
+    ApplyChange(Paths.Loader, Source.Loader, Current.Loader, Desired.Loader, ChangedLoader);
+    ApplyChange(Paths.Game, Source.Game, Current.Game, Desired.Game, ChangedGame);
+    if not SameFiles(ReadFiles(Paths), Desired) then
       Fail('IntegrityError');
     if RetireState <> '' then
       RemoveFile(RetireState);
   except
     Recovered := True;
-    try
-      if ChangedGame then
-        PutFile(Paths.Game, SavedPath(Store, Current.Game), Current.Game);
-    except
-      Recovered := False;
-    end;
-    try
-      if ChangedLoader then
-        PutFile(Paths.Loader, SavedPath(Store, Current.Loader), Current.Loader);
-    except
-      Recovered := False;
-    end;
+    UndoChange(Paths.Game, Store, Current.Game, ChangedGame, Recovered);
+    UndoChange(Paths.Loader, Store, Current.Loader, ChangedLoader, Recovered);
+    UndoChange(Paths.Runtime, Store, Current.Runtime, ChangedRuntime, Recovered);
+    UndoChange(Paths.LicenseFile, Store, Current.LicenseFile, ChangedLicense, Recovered);
     if not Recovered then
       Fail('RollbackError');
     RaiseLastException;
@@ -493,11 +531,12 @@ end;
 
 procedure ChangeGame(Bin: String; Action: Integer);
 var
-  Paths, Current, Desired, Previous, Source: TFilePair;
+  Paths, Current, Desired, Previous, Source: TFiles;
   PatchDir, Store, State: String;
-  HasRestorePoint: Boolean;
+  HasRestorePoint, Legacy: Boolean;
 begin
-  Paths := FilePair(AddBackslash(Bin) + 'bio4.exe', AddBackslash(Bin) + 'dinput8.dll');
+  Paths := FileSet(AddBackslash(Bin) + 'bio4.exe', AddBackslash(Bin) + 'dinput8.dll',
+                   AddBackslash(Bin) + 'Elpestis-SDL3.dll', AddBackslash(Bin) + 'Elpestis-SDL3-LICENSE.txt');
   PatchDir := AddBackslash(Bin) + '.elpestis';
   Store := AddBackslash(PatchDir) + 'backups';
   State := AddBackslash(PatchDir) + 'restore-point.txt';
@@ -507,12 +546,14 @@ begin
   begin
     EnsureAvailable(Paths.Game);
     EnsureAvailable(Paths.Loader);
+    EnsureAvailable(Paths.Runtime);
+    EnsureAvailable(Paths.LicenseFile);
   end;
-  Current := ReadPair(Paths);
-  Desired := FilePair(PatchedSha, LoaderSha);
+  Current := ReadFiles(Paths);
+  Desired := FileSet(PatchedSha, LoaderSha, RuntimeSha, LicenseSha);
   if Action = VerifyAction then
   begin
-    if SamePair(Current, Desired) then
+    if SameFiles(Current, Desired) then
       CompletionMessage := 'Verified'
     else if (Current.Game = OriginalSha) and not IsPatchLoader(Current.Loader) then
       CompletionMessage := 'Stock'
@@ -521,7 +562,7 @@ begin
     Exit;
   end;
 
-  HasRestorePoint := ReadRestorePoint(State, Store, Previous);
+  HasRestorePoint := ReadRestorePoint(State, Store, Current, Previous, Legacy);
   if (Action = UninstallAction) and not HasRestorePoint and
      not IsPatchGame(Current.Game) and
      not IsPatchLoader(Current.Loader) then
@@ -536,8 +577,11 @@ begin
   begin
     ExtractTemporaryFile('bio4.payload');
     ExtractTemporaryFile('elpestis.dll');
-    Source := FilePair(ExpandConstant('{tmp}\bio4.payload'), ExpandConstant('{tmp}\elpestis.dll'));
-    if not SamePair(ReadPair(Source), Desired) then
+    ExtractTemporaryFile('Elpestis-SDL3.dll');
+    ExtractTemporaryFile('Elpestis-SDL3-LICENSE.txt');
+    Source := FileSet(ExpandConstant('{tmp}\bio4.payload'), ExpandConstant('{tmp}\elpestis.dll'),
+                      ExpandConstant('{tmp}\Elpestis-SDL3.dll'), ExpandConstant('{tmp}\Elpestis-SDL3-LICENSE.txt'));
+    if not SameFiles(ReadFiles(Source), Desired) then
       Fail('IntegrityError');
   end;
 
@@ -545,20 +589,23 @@ begin
     Fail('FileError');
   SaveFile(Store, Paths.Game, Current.Game);
   SaveFile(Store, Paths.Loader, Current.Loader);
+  SaveFile(Store, Paths.Runtime, Current.Runtime);
+  SaveFile(Store, Paths.LicenseFile, Current.LicenseFile);
   if not HasRestorePoint then
     Previous := InitialRestorePoint(Paths, Current, Store);
 
   if Action = InstallAction then
   begin
-    if not HasRestorePoint then
+    if (not HasRestorePoint) or Legacy then
       WriteRestorePoint(State, Store, Previous);
-    InstallPair(Paths, Current, Desired, Source, Store, '');
+    InstallFiles(Paths, Current, Desired, Source, Store, '');
     CompletionMessage := 'Installed';
   end
   else
   begin
-    Source := FilePair(SavedPath(Store, Previous.Game), SavedPath(Store, Previous.Loader));
-    InstallPair(Paths, Current, Previous, Source, Store, State);
+    Source := FileSet(SavedPath(Store, Previous.Game), SavedPath(Store, Previous.Loader),
+                      SavedPath(Store, Previous.Runtime), SavedPath(Store, Previous.LicenseFile));
+    InstallFiles(Paths, Current, Previous, Source, Store, State);
     CompletionMessage := 'Removed';
   end;
 end;

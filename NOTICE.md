@@ -16,6 +16,10 @@ The PlayStation symbols and controller illustrations are adapted from the *PlayS
 
 The optional extraction tool uses the separate [re4-lfs-memory](https://github.com/kreedyk/re4-lfs-memory/tree/751ac9b56e19aabaed57fca972256eb2485c1e32) header by kreedyk. That dependency is used only for regenerating artwork.
 
+## Controller runtime
+
+The installer includes the unmodified x86 runtime from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22), renamed to `Elpestis-SDL3.dll`. Its license is installed alongside it as `Elpestis-SDL3-LICENSE.txt`. The [controller guide](docs/CONTROLLERS.md) links the SDL and GameControllerDB data used to identify product IDs.
+
 ## Inno Setup
 
 The installer uses [Inno Setup](https://jrsoftware.org/inno-setup) by Jordan Russell and Martijn Laan. The Chinese wizard language files in `src/setup/languages` are from the Inno Setup 6.7.3 source distribution. They retain their upstream notices and are covered by [licenses/inno-setup.txt](licenses/inno-setup.txt).

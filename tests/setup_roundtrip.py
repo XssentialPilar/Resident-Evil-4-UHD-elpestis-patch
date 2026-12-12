@@ -11,7 +11,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from build_release import INSTALLER, ORIGINAL_SHA, PATCHED_SHA, RELEASE_INSTALLER_SHA, RELEASE_LOADER_SHA, SETUP, sha
+from build_release import INSTALLER, ORIGINAL_SHA, PATCHED_SHA, RELEASE_INSTALLER_SHA, RELEASE_LOADER_SHA, SDL_SHA, SDL_LICENSE_SHA, SETUP, sha
 
 LANGUAGES = ("en", "es", "fr", "de", "it", "ptbr", "ja", "ko", "zhcn", "zhtw", "ru", "pl")
 
@@ -23,6 +23,8 @@ def verify_documented_checksums():
         ("Original Steam executable", ORIGINAL_SHA),
         ("Patched executable", PATCHED_SHA),
         ("Verified release loader", RELEASE_LOADER_SHA),
+        ("SDL x86 runtime", SDL_SHA),
+        ("SDL license", SDL_LICENSE_SHA),
         (f"{version} Windows installer", RELEASE_INSTALLER_SHA),
     ):
         assert f"| {label} | `{digest}` |" in guide, f"Update docs/BUILD.md for {label}"
@@ -66,6 +68,11 @@ def run(installer, directory, language, action, log, success=True):
 def verify_state(folder, game_hash, loader_hash):
     assert sha((folder / "bio4.exe").read_bytes()) == game_hash
     loader = folder / "dinput8.dll"
+    for name, digest in (("Elpestis-SDL3.dll", SDL_SHA), ("Elpestis-SDL3-LICENSE.txt", SDL_LICENSE_SHA)):
+        if loader_hash == RELEASE_LOADER_SHA:
+            assert sha((folder / name).read_bytes()) == digest
+        elif loader_hash is None:
+            assert not (folder / name).exists()
     if loader_hash is None:
         assert not loader.exists()
     else:
@@ -77,6 +84,7 @@ def main():
     parser.add_argument("installer", type=Path)
     parser.add_argument("stock_exe", type=Path)
     parser.add_argument("--previous", type=Path, help="Optional official v1.0.6 installer for upgrade tests")
+    parser.add_argument("--original107", type=Path, help="First v1.0.7 installer for in-place upgrades")
     args = parser.parse_args()
     installer = args.installer.resolve()
     verify_documented_checksums()
@@ -116,18 +124,25 @@ def main():
             if error:
                 assert f"Elpestis error: {catalogs[language][error]}" in report, report
 
-        if args.previous:
-            older = args.previous.resolve()
-            assert sha(older.read_bytes()) == "a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63"
+        for previous, expected_setup, expected_loader in (
+            (args.previous, "a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63",
+             "01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd"),
+            (args.original107, "9ede1c4291329ccf68e953d4c86f3dd87198199d965cf2588c6ad498323a3005",
+             "75b861d1cc9b6746d7bd9f6acddbe9a3be9153f42e0bf0450963eb89235421a1"),
+        ):
+            if not previous:
+                continue
+            older = previous.resolve()
+            assert sha(older.read_bytes()) == expected_setup
             for legacy in (False, True):
-                folder = scratch / ("Legacy" if legacy else "Upgrade")
+                folder = scratch / older.stem / ("Legacy" if legacy else "Upgrade")
                 (folder / "BIO4").mkdir(parents=True)
                 target = folder / "Bin32"
                 target.mkdir()
                 (target / "bio4.exe").write_bytes(stock)
                 (target / "dinput8.ini").write_bytes(saved_settings)
                 run(older, folder, "en", "install", scratch / f"previous-{legacy}.log")
-                verify_state(target, PATCHED_SHA, "01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd")
+                verify_state(target, PATCHED_SHA, expected_loader)
                 if legacy:
                     (target / ".elpestis").rename(folder / "missing-backup")
                 exercise("install", "es", directory=folder, result="Installed")
@@ -135,7 +150,7 @@ def main():
                 exercise("uninstall", "es", directory=folder, result="Removed")
                 verify_state(target, ORIGINAL_SHA, None)
                 assert (target / "dinput8.ini").read_bytes() == saved_settings
-            print("v1.0.6 upgrades passed with and without a restore point", flush=True)
+            print(f"{older.stem} upgrades passed with and without a restore point", flush=True)
 
         exercise("verify", result="Stock")
         assert not patch_dir.exists(), "Verification should not create a backup."
@@ -153,6 +168,11 @@ def main():
         exercise("install", result="Installed")
         patched = executable.read_bytes()
         patched_loader = loader.read_bytes()
+        for name in ("Elpestis-SDL3.dll", "Elpestis-SDL3-LICENSE.txt"):
+            (bin32 / name).write_bytes(b"broken")
+            exercise("verify", "es", success=False, error="RepairNeeded")
+            exercise("install", "es", result="Installed")
+            verify_state(bin32, PATCHED_SHA, RELEASE_LOADER_SHA)
         executable.write_bytes(stock)
         exercise("verify", "ja", success=False, error="RepairNeeded")
         exercise("install", result="Installed")
@@ -183,11 +203,16 @@ def main():
         foreign_dll = b"another mod loader"
         executable.write_bytes(foreign_exe)
         loader.write_bytes(foreign_dll)
+        displaced = {"Elpestis-SDL3.dll": b"other library", "Elpestis-SDL3-LICENSE.txt": b"other license"}
+        for name, data in displaced.items():
+            (bin32 / name).write_bytes(data)
         loader.chmod(stat.S_IREAD)
         exercise("install", "pl", result="Installed")
         verify_state(bin32, PATCHED_SHA, RELEASE_LOADER_SHA)
         exercise("uninstall", "pl", result="Removed")
         verify_state(bin32, sha(foreign_exe), sha(foreign_dll))
+        for name, data in displaced.items():
+            assert (bin32 / name).read_bytes() == data
         assert not loader.stat().st_mode & stat.S_IWRITE
         loader.chmod(stat.S_IREAD | stat.S_IWRITE)
 

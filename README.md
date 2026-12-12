@@ -12,7 +12,7 @@
 
 Elpestis also models how sound travels through the environment and adds settings to the game's own **Options** menu. Version 1.0.7 adds **automatic PlayStation prompts**. Use a recognized PlayStation controller to switch the button symbols, controller diagrams and Controls menu text. Move an Xbox controller to restore the original Xbox 360 labels. Keyboard and mouse prompts follow their own inputs.
 
-The installer includes the artwork. No separate texture download is required. See [controller compatibility and manual overrides](docs/PLAYSTATION.md) if an adapter hides your controller's identity.
+The installer includes the artwork and the [PlayStation input module](docs/CONTROLLERS.md). Run **Install or repair** to update an earlier v1.0.7 installation. See [controller compatibility and manual overrides](docs/PLAYSTATION.md) if an adapter hides your controller's identity.
 
 ## Install or upgrade
 
@@ -21,7 +21,7 @@ The installer includes the artwork. No separate texture download is required. Se
 3. Choose **Install or repair the patch**. You can install over an earlier version.
 4. Start the game from Steam and open **Options**.
 
-**Compatibility.** Use the 2014 Steam port, app ID `254700`. Setup replaces `Bin32/bio4.exe` and `Bin32/dinput8.dll`. Other mods that replace either file need a compatible build. Setup preserves saves, game data, and `dinput8.ini`.
+**Compatibility.** Use the 2014 Steam port, app ID `254700`. Setup replaces `Bin32/bio4.exe` and `Bin32/dinput8.dll`. It also installs `Bin32/Elpestis-SDL3.dll` and its license. Other mods replacing these files need a compatible build. Setup preserves saves, game data, and `dinput8.ini`.
 
 ## How the picture fits your monitor
 
@@ -69,7 +69,7 @@ As Leon moves, outdoor ambience shifts toward the opening while a diffuse backgr
 
 Run the installer again with the game closed.
 
-- **Verify the game files** checks the executable and companion DLL.
+- **Verify the game files** checks the executable, both DLLs and the SDL license.
 - **Install or repair the patch** replaces missing, altered, or outdated patch files.
 - **Remove the patch and restore the previous files** restores the state recorded at first installation. Keep `Bin32/.elpestis` intact for recovery. Setup can reconstruct the stock executable for recognized older installations without a restore point.
 

@@ -28,12 +28,33 @@ int main(int argc,char** argv)
     assert(argc==2);
     for (unsigned input : {0u,1u,~0u})
         assert(!usePS(Mode::PlayStation,input,nullptr,13));
-    for (auto id : {"05C4054C-","09CC054C-","0CE6054C-","0df2054c-","0268054C-","0BA0054C-"})
+    for (auto id : {"05C4054C-0000-0000-0000-504944564944","09CC054C-0000-0000-0000-504944564944","0CE6054C-0000-0000-0000-504944564944","0df2054c-0000-0000-0000-504944564944","0268054C-0000-0000-0000-504944564944","0BA0054C-0000-0000-0000-504944564944"})
         assert(usePS(Mode::Auto,3,id,0));
     for (unsigned type : {5,12,13}) assert(usePS(Mode::Auto,2,nullptr,type));
-    for (unsigned type : {0,1,2,3,4,10,14}) assert(!usePS(Mode::Auto,2,"05C4054C-",type));
-    assert(!usePS(Mode::Auto,3,"028E045E-",13));
-    assert(!usePS(Mode::Original,3,"0CE6054C-",13));
+    for (unsigned type : {0,1,2,3,4,10,14}) assert(!usePS(Mode::Auto,2,"05C4054C-0000-0000-0000-504944564944",type));
+    assert(!usePS(Mode::Auto,3,"028E045E-0000-0000-0000-504944564944",13));
+    assert(!usePS(Mode::Original,3,"0CE6054C-0000-0000-0000-504944564944",13));
+    static_assert(std::size(products)==222);
+    unsigned prev=0;
+    for (auto k : products) {
+        char guid[48];
+        assert(k>prev);
+        prev=k;
+        std::snprintf(guid,sizeof guid,"%04X%04X-0000-0000-0000-504944564944",k&65535,k>>16);
+        assert(directProduct(guid)==k && directStyle(k));
+    }
+    for (auto k : {0x0c120ef1,0x0e8f1009,0x08100003,0x09258888,0x289b0044,0x054c0e5f})
+        assert(knownProduct(k));
+    for (auto k : {0x045e028e,0x045e02ea,0x00790006,0x08100001,0x0e6f1314,0x0f0d0086,0x057e2009})
+        assert(!knownProduct(k));
+    assert(!directProduct(nullptr));
+    for (auto bad : {"","0","09cc054c-","09cc054c-0000-0000-0000-000000000000","ZZZZ054C-"})
+        assert(!directProduct(bad));
+    forcePS.parse(L" 0079:0006,0810:0001,abcd:abcd,FFFF:FFFF,0000:1234,0079:0006X,0x79:1111");
+    assert(forcePS.count==3 && directStyle(0x00790006) && directStyle(0x08100001));
+    forceOriginal.parse(L"0079:0006,054c:0ce6");
+    assert(!directStyle(0x00790006) && !directStyle(0x054c0ce6));
+    std::puts("Catalog, invalid GUIDs, adapters, conflicts and manual overrides passed");
     auto lib=LoadLibraryW(L"d3dx9_43.dll");
     assert(lib);
     std::vector<BYTE> image(0x1388000);
@@ -43,6 +64,14 @@ int main(int argc,char** argv)
     assert(load && copySurface && filterTexture && shaProvider);
     auto& current = field<DWORD>(0xc06f44);
     assert(!psControllerText(5, false));
+    current=2;
+    slotMode[1]=Mode::PlayStation;
+    slotMode[2]=Mode::Original;
+    selectSlot(1,0); assert(psActive());
+    selectSlot(2,13); assert(!psActive());
+    selectSlot(3,13); assert(psActive());
+    selectSlot(0,2); assert(!psActive());
+    slotMode[1]=slotMode[2]=Mode::Auto;
     for (unsigned i=0; i<10000; ++i) {
         for (unsigned type : {5, 12, 13}) {
             current=2;
@@ -59,10 +88,10 @@ int main(int argc,char** argv)
             selectSlot(i%4,2);
             assert(!psActive() && !psControllerText(5,true) && !psControllerText(5,false));
         }
-        std::strcpy(&field<char>(0xc66c38),"05C4054C-");
+        std::strcpy(&field<char>(0xc66c38),"05C4054C-0000-0000-0000-504944564944");
         promptDirectPad();
         assert(current==3 && psActive() && psControllerText(5,false));
-        std::strcpy(&field<char>(0xc66c38),"028E045E-");
+        std::strcpy(&field<char>(0xc66c38),"028E045E-0000-0000-0000-504944564944");
         promptDirectPad();
         assert(!psActive() && !psControllerText(5,false));
     }
@@ -92,7 +121,7 @@ int main(int argc,char** argv)
                  D3DPOOL_MANAGED,2,2,0,nullptr,nullptr,&src.p)));
         auto before=pixels(src.p,t);
         auto& input=field<DWORD>(0xc06f44);
-        std::strcpy(&field<char>(0xc66c38),"0CE6054C-");
+        std::strcpy(&field<char>(0xc66c38),"0CE6054C-0000-0000-0000-504944564944");
         promptDirectPad();
         auto* alt=static_cast<IDirect3DTexture9*>(promptSelect(src.p));
         if (alt==src.p){std::printf("Failed: %s\n",path.c_str());return 2;}

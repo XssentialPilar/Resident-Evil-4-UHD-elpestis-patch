@@ -10,6 +10,9 @@
 #include <iterator>
 #include <memory>
 #include "ps-prompts.h"
+#ifdef ELP_PS_HID
+#include "ps-hid.h"
+#endif
 
 extern "C" { uintptr_t promptStateAddress; }
 
@@ -36,7 +39,12 @@ Copy copySurface;
 Filter filterTexture;
 BYTE* game;
 Mode mode;
-std::atomic<unsigned> padType{0};
+ProductList forcePS, forceOriginal;
+Mode slotMode[4]{};
+Mode parseMode(const wchar_t* text) {
+    return !_wcsicmp(text,L"playstation") ? Mode::PlayStation :
+           !_wcsicmp(text,L"original") ? Mode::Original : Mode::Auto;
+}
 std::atomic<bool> lastPadPS{false};
 std::atomic<bool> seen[8192]{};
 BCRYPT_ALG_HANDLE shaProvider;
@@ -75,23 +83,26 @@ unsigned steamPad(unsigned index)
     using Pad = uint64_t (__thiscall*)(void*, int);
     using Type = int (__thiscall*)(void*, uint64_t);
     static void* input = nullptr;
-    static bool unavailable = false;
-    if (unavailable) return 0;
+    static DWORD failed = 0;
+    static HMODULE owner = nullptr;
+    if (input && owner != GetModuleHandleW(L"steamclient.dll")) input = nullptr;
+    if (!input && failed && GetTickCount() - failed < 1000) return 0;
     if (!input) {
         HMODULE api = GetModuleHandleW(L"steam_api.dll");
         HMODULE client = GetModuleHandleW(L"steamclient.dll");
         if (!api || !client) return 0;
+        failed = GetTickCount();
+        owner = client;
         auto user = reinterpret_cast<Handle>(GetProcAddress(api, "SteamAPI_GetHSteamUser"));
         auto pipe = reinterpret_cast<Handle>(GetProcAddress(api, "SteamAPI_GetHSteamPipe"));
         auto factory = reinterpret_cast<Factory>(GetProcAddress(client, "CreateInterface"));
         if (!user || !pipe || !factory || !user() || !pipe()) return 0;
-        unavailable = true;
         void* steam = factory("SteamClient020", nullptr);
         if (!steam) return 0;
         void* candidate = method<Generic>(steam, 12)(steam, user(), pipe(), "SteamInput006");
         if (!candidate || !method<Init>(candidate, 0)(candidate, false)) return 0;
         input = candidate;
-        unavailable = false;
+        failed = 0;
     }
     const auto handle = method<Pad>(input, 38)(input, index);
     return handle ? method<Type>(input, 37)(input, handle) : 0;
@@ -211,6 +222,19 @@ void initPrompts(BYTE* image, const wchar_t* ini)
     GetPrivateProfileStringW(L"CONTROLLER", L"PromptStyle", L"auto", value, std::size(value), ini);
     mode = !_wcsicmp(value, L"playstation") ? Mode::PlayStation :
            !_wcsicmp(value, L"original") ? Mode::Original : Mode::Auto;
+    auto readList = [&](const wchar_t* key, ProductList& list) {
+        wchar_t text[1024];
+        DWORD n = GetPrivateProfileStringW(L"CONTROLLER",key,L"",text,std::size(text),ini);
+        list.parse(n < std::size(text)-1 ? text : L"");
+    };
+    readList(L"PlayStationProducts", forcePS);
+    readList(L"OriginalProducts", forceOriginal);
+    for (unsigned i = 0; i < 4; ++i) {
+        wchar_t key[] = L"PromptStyleXInput0";
+        key[std::size(key)-2] += i;
+        GetPrivateProfileStringW(L"CONTROLLER",key,L"auto",value,std::size(value),ini);
+        slotMode[i] = parseMode(value);
+    }
     if (mode != Mode::Original && BCryptOpenAlgorithmProvider(&shaProvider, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
         mode = Mode::Original;
     if (GetPrivateProfileIntW(L"CONTROLLER", L"PromptTrace", 0, ini) &&
@@ -221,29 +245,92 @@ void initPrompts(BYTE* image, const wchar_t* ini)
     }
 }
 
+// The 0810:0001 identifier is also sold on single generic pads. Require
+// exactly the two joystick collections of the Twin USB adapter.
+bool twinUSB()
+{
+    static ULONGLONG next;
+    static bool result;
+    auto now = GetTickCount64();
+    if (now < next) return result;
+    next = now + 1000;
+    result = false;
+    RAWINPUTDEVICELIST devices[128];
+    UINT count = std::size(devices);
+    UINT n = GetRawInputDeviceList(devices,&count,sizeof(devices[0]));
+    if (n == UINT(-1)) return false;
+    unsigned ports = 0;
+    for (UINT i=0; i<n; ++i) {
+        if (devices[i].dwType != RIM_TYPEHID) continue;
+        RID_DEVICE_INFO info{};
+        UINT bytes = info.cbSize = sizeof info;
+        if (GetRawInputDeviceInfoW(devices[i].hDevice,RIDI_DEVICEINFO,&info,&bytes)==UINT(-1)) continue;
+        const auto& hid = info.hid;
+        if (hid.dwVendorId != 0x0810 || hid.dwProductId != 1 || hid.usUsagePage != 1 ||
+            (hid.usUsage != 4 && hid.usUsage != 5)) continue;
+        wchar_t path[512]{};
+        UINT len = std::size(path)-1;
+        if (GetRawInputDeviceInfoW(devices[i].hDevice,RIDI_DEVICENAME,path,&len)==UINT(-1) || len >= std::size(path)) return false;
+        CharUpperBuffW(path,len);
+        unsigned port = std::wcsstr(path,L"&COL01#") ? 1 : std::wcsstr(path,L"&COL02#") ? 2 : 0;
+        if (!port || (ports & port)) return false;
+        ports |= port;
+    }
+    return result = (ports == 3);
+}
+
+bool directStyle(uint32_t id)
+{
+    if (mode != Mode::Auto) return mode == Mode::PlayStation;
+    if (!id || forceOriginal.contains(id)) return false;
+    return forcePS.contains(id) || knownProduct(id) || (id == twinAdapter && twinUSB());
+}
+
+void recordPad(unsigned source, unsigned id, bool ps)
+{
+    lastPadPS.store(ps);
+    static unsigned prevSource = ~0u, prevId;
+    if (!tracing || (source == prevSource && id == prevId)) return;
+    prevSource = source;
+    prevId = id;
+    char label[64];
+    if (source == 4) std::snprintf(label,sizeof label,"DirectInput %04X:%04X",id>>16,id&65535);
+    else std::snprintf(label,sizeof label,"slot %u type",source);
+    trace(label,id,ps);
+}
+
+#ifdef ELP_PS_HID
+unsigned steamDeviceType(unsigned index) { return steamPad(index); }
+#endif
+
 extern "C" void __cdecl promptDirectPad()
 {
     field<volatile DWORD>(0xc06f44) = 3; // replay the original device selection
-    lastPadPS.store(usePS(mode, 3, &field<char>(0xc66c38), 0));
+    auto id = directProduct(&field<char>(0xc66c38));
+    recordPad(4,id,directStyle(id));
 }
 
 void selectSlot(unsigned index, unsigned type)
 {
-    lastPadPS.store(usePS(mode, 2, nullptr, type));
-    if (padType.exchange(type) != type) trace("steam-slot/type", index, type);
+    if (index >= 4) return;
+    Mode style = mode == Mode::Auto ? slotMode[index] : mode;
+    recordPad(index,type,usePS(style,2,nullptr,type));
 }
 
 extern "C" void __cdecl promptSlot(unsigned offset)
 {
     if (offset >= 4 * 0x58 || offset % 0x58) return;
     const unsigned index = offset / 0x58;
+#ifdef ELP_PS_HID
+    if (auto native = hidDeviceType(index)) return selectSlot(index,native);
+#endif
     selectSlot(index, mode == Mode::Auto ? steamPad(index) : 0);
 }
 
 bool psActive()
 {
     unsigned input = field<volatile DWORD>(0xc06f44);
-    return usePS(mode, input, &field<char>(0xc66c38), padType.load());
+    return (input == 2 || input == 3) && lastPadPS.load();
 }
 
 extern "C" HRESULT WINAPI promptLoad(IDirect3DDevice9* device, const void* data, UINT size, UINT w,

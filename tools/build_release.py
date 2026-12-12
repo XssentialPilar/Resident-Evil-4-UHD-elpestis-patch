@@ -10,15 +10,22 @@ import subprocess
 import sys
 import tempfile
 
+if __package__:
+    from .controller_runtime import prepare
+else:
+    from controller_runtime import prepare
+
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "src" / "engine"
 SETUP = ROOT / "src" / "setup"
 ORIGINAL_SHA = "19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a"
 PATCHED_SHA = "11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd"
-RELEASE_LOADER_SHA = "75b861d1cc9b6746d7bd9f6acddbe9a3be9153f42e0bf0450963eb89235421a1"
+RELEASE_LOADER_SHA = "ae7eac967eb4f8597030b3218c89d2f97f3057adb67a05cc792963eed2910839"
 RELEASE_LOADER_EPOCH = "1796444644"
 RELEASE_PAYLOAD_EPOCH = 1796451248
-RELEASE_INSTALLER_SHA = "9ede1c4291329ccf68e953d4c86f3dd87198199d965cf2588c6ad498323a3005"
+SDL_SHA = "2aee8bc9b9dc4fdb00890013ab872dbdd4f04c2c474f9d6f96c116835d0d6ef8"
+SDL_LICENSE_SHA = "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd"
+RELEASE_INSTALLER_SHA = "ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2"
 INSTALLER = "Elpestis-Patch-v1.0.7-Windows"
 ENGINE_MODELS = {
     "aspect-model.cpp": "-fno-slp-vectorize",
@@ -105,6 +112,18 @@ def write_prompt_data(layout, png, output):
 
 
 def build_loader(args, work):
+    prepare(args.cache, work)
+    for name, expected in (("Elpestis-SDL3.dll", SDL_SHA), ("Elpestis-SDL3-LICENSE.txt", SDL_LICENSE_SHA)):
+        if sha((work / name).read_bytes()) != expected:
+            raise ValueError(f"Unexpected SDL payload for {name}")
+    source = ROOT / "src" / "options"
+    libs = [source / "ps-haptics.cpp", "-lole32", "-lsetupapi", "-luuid", "-lksguid", "-lcomctl32"]
+    flags = [args.clang, "-std=c++17", "-static", "-O2", "-Wall", "-Wextra", "-Werror",
+             "-I", work / "include", "-I", work]
+    if args.test_controllers:
+        test = work / "virtual.exe"
+        subprocess.run([*flags, ROOT / "tests/ps-hid.cpp", *libs, "-o", test], check=True)
+        subprocess.run([test], check=True)
     loader = work / "elpestis.dll"
     if args.verified_loader:
         data = args.verified_loader.read_bytes()
@@ -115,18 +134,11 @@ def build_loader(args, work):
 
     assets = ROOT / "src" / "prompts"
     write_prompt_data(assets / "atlas-layout.inc", assets / "atlas.png", work / "ps-data.inc")
-    source = ROOT / "src" / "options"
-    inputs = [str(source / name) for name in LOADER_SOURCES]
+    inputs = [source / name for name in (*LOADER_SOURCES, "ps-hid.cpp")]
     linked_dll = work / "dinput8.dll"
-    subprocess.run(
-        [
-            args.clang, "-std=c++17", "-shared", "-static", "-O2", "-Wall", "-Wextra",
-            "-Werror", "-s", "-Wl,--kill-at", "-DELP_PS_PROMPTS", "-I", str(work),
-            *inputs, "-lbcrypt", "-o", str(linked_dll),
-        ],
-        check=True,
-        env={**os.environ, "SOURCE_DATE_EPOCH": RELEASE_LOADER_EPOCH},
-    )
+    subprocess.run([*flags, "-shared", "-s", "-Wl,--kill-at", "-DELP_PS_PROMPTS", "-DELP_PS_HID",
+                    *inputs, "-lbcrypt", *libs, "-o", linked_dll], check=True,
+                   env={**os.environ, "SOURCE_DATE_EPOCH": RELEASE_LOADER_EPOCH})
     if sha(linked_dll.read_bytes()) != RELEASE_LOADER_SHA:
         raise ValueError("The loader does not match the release. Use the toolchain in docs/BUILD.md.")
     linked_dll.rename(loader)
@@ -139,6 +151,8 @@ def main():
     parser.add_argument("--iscc", required=True, help="Path to Inno Setup 6.7.3 ISCC.exe.")
     parser.add_argument("--clang", default="i686-w64-mingw32-clang++")
     parser.add_argument("--verified-loader", type=Path, help="Use the validated release loader.")
+    parser.add_argument("--cache", type=Path, default=ROOT / "dist/sdl-cache", help="Verified SDL archives")
+    parser.add_argument("--test-controllers", action="store_true", help="Run the SDL virtual device tests")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
 
@@ -153,7 +167,7 @@ def main():
         loader_sha = build_loader(args, work)
         print(f"Verified loader SHA-256: {loader_sha}", flush=True)
         # Inno Setup records the source files' modification times in the installer.
-        for name in ("bio4.payload", "engine.restore", "elpestis.dll"):
+        for name in ("bio4.payload", "engine.restore", "elpestis.dll", "Elpestis-SDL3.dll", "Elpestis-SDL3-LICENSE.txt"):
             os.utime(work / name, (RELEASE_PAYLOAD_EPOCH, RELEASE_PAYLOAD_EPOCH))
 
         # ISCC requires a UTF-8 BOM for multilingual script includes.
@@ -166,6 +180,7 @@ def main():
                 args.iscc, "/Qp", f"/O{output}", f"/F{INSTALLER}",
                 f"/DPayloadDir={work}", f"/DOriginalSha={ORIGINAL_SHA}",
                 f"/DPatchedSha={PATCHED_SHA}", f"/DLoaderSha={loader_sha}",
+                f"/DRuntimeSha={SDL_SHA}", f"/DLicenseSha={SDL_LICENSE_SHA}",
                 str(script_dir / "Elpestis.iss"),
             ],
             check=True,
