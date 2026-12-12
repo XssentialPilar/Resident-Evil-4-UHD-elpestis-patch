@@ -440,7 +440,7 @@ footstep_event:
 tuning:
     .float 1, .5, .001, 1500, 96, 8500, 20000, 4500
     .float 380, 850, 1550, 2900, 4600, 620
-    .float .015, .32, .48, 1700
+    .float .18, .38, .48, 1700
     # Eyring factor 0.161 / -log(1 - 0.24), using a nominal absorption.
     .float .587, 2.8, .18, .18, 343
     .float .30, .81, 2, 85, 100, .4, 3.281

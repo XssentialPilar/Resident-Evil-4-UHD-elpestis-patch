@@ -10,7 +10,7 @@ from pe import checksum, install, sha
 from display_patch import BASE, TEXT_RAW, TEXT_VA, jump, read_stub
 
 
-V16 = "700418da4ab5be408a8a34f7cbf62aed4a8024bba3c2940e2986bc3070d084fc"
+V16 = "ef398f0d014150815ab0b5085c94f8e0d1c20e41f889d372923e50c08eaa17e8"
 V17 = "75b5073995dea82292dfc3beb7ef8c2b7a54eee25ad2ab7fef857f34cffa7ab8"
 V18 = "d3a27c57738bb2081918ae7178c78238caa6ca0154297469e93b7e734c4b9a69"
 V19 = "572e52117a55374b691d346f7524861df5505347f289ad6554ec548cee83c782"
@@ -27,7 +27,7 @@ PREVIOUS = {
 }
 ADAPTER = 0xAC6000
 MODEL = 0xAC6600
-STATE, STATE_BYTES = 0x1386700, 2296
+STATE, STATE_BYTES = 0x1386700, 2304
 MOTION_STATE, MOTION_BYTES = 0x1387000, 0x1000
 MODEL_ENTRIES = (b"_re4path", b"_re4room", b"_re4verb", b"_re4rge",
                  b"_re4atm", b"_re4play", b"_re4dup", b"_re4evt", b"_re4fot")

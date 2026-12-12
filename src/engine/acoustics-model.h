@@ -37,6 +37,7 @@ struct AcousticState {
     void* lastAtmosphere[8];
     unsigned lastAmbientCommand[8];
     float appliedAmbient, appliedBearing;
+    unsigned ambientTick, lastSpeakerMask;
 };
 
 struct AcousticWorld {
@@ -67,7 +68,7 @@ struct ReverbParameters {
 };
 static_assert(sizeof(ReverbParameters) == 52);
 static_assert(sizeof(AcousticPath) == 28);
-static_assert(sizeof(AcousticState) == 2232 + 8 * (sizeof(void*) + sizeof(unsigned)));
+static_assert(sizeof(AcousticState) == 2304);
 static_assert(__builtin_offsetof(AcousticState, direct) == 2100);
 static_assert(__builtin_offsetof(AcousticState, effectUpdates) == 2140);
 static_assert(__builtin_offsetof(AcousticState, sampleRate) == 2148);

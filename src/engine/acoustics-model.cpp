@@ -38,7 +38,10 @@ extern "C" unsigned re4rge(float distance, unsigned authored, unsigned nominal) 
     // cues. Keep useful resolution for quiet sources over dialogue distances.
     const float reach = clamp((54000.f - distance) / 42000.f, 0, 1);
     const float quiet = (nominal < 9 ? nominal : 9) * reach;
-    const unsigned floor = static_cast<unsigned>(blend * (pressure > quiet ? pressure : quiet) + .5f);
+    // A zero from either spatial curve makes the game stop the entire cue.
+    // Keep a live source in range even across a gap in the near curve.
+    const float estimate = blend * pressure;
+    const unsigned floor = static_cast<unsigned>((estimate > quiet ? estimate : quiet) + .5f);
     return authored >= floor ? authored : floor;
 }
 
@@ -274,7 +277,7 @@ extern "C" void re4room(const Point3* listener, const AcousticWorld& w, const Ac
     const float areaYZ = spans[1] * spans[2];
     const float boxRatio = areaXY * spans[2] * t.half / (areaXY + areaXZ + areaYZ);
     float openFraction = 0;
-    const float volumeToArea = sampleEnclosure(w, t, ears, spans[1], room.roof != 0, boxRatio, openFraction);
+    const float volumeToArea = sampleEnclosure(w, t, ears, spans[1], enclosed, boxRatio, openFraction);
     const float meanPath = volumeToArea / (t.half * t.half);
     const float reflectivity = clamp(energy + sides * .11f + (ground ? .42f : .20f), 0, 1);
     const float enclosedAmount = enclosed ? clamp(sides / 8.f, .5f, 1.f) : 0.f;
@@ -435,7 +438,8 @@ extern "C" void re4path(const Point3* source, const AcousticWorld& w, const Acou
                     if (a > 0) {
                         const float apertureGain = voiceTransmission(a, length(sub(result.arrival, listener)),
                                                                      length(sub(result.arrival, *source)));
-                        result.gain *= apertureGain;
+                        // Opening a narrow gap cannot reduce the residual wall transmission.
+                        result.gain = clamp(result.gain * apertureGain, coveredGain, t.one);
                         w.state->openingLoss = apertureGain;
                     } else {
                         result = {*source, coveredGain, 1, direct, 0};
@@ -493,19 +497,27 @@ extern "C" void re4verb(void* voice, const AcousticWorld& w, const AcousticTunin
                          const ReverbParameters& defaults, float* outputGain) {
     AcousticState& state = *w.state;
     AcousticRoom& room = state.space;
-    const float targetAmbient = room.initialized ? state.ambientGain : 1.f;
+    // A stereo atmosphere cue contains both local room tone and exterior
+    // detail. Only the directional component follows the measured opening.
+    const float exterior = room.initialized ? state.ambientGain : 1.f;
+    const float targetAmbient = __builtin_sqrtf(.16f + .84f * exterior * exterior);
     float pan = 0;
     if (w.viewForward) {
         const Point3 forward{w.viewForward[0], 0, w.viewForward[8]};
         const float horizontal = length(forward);
         if (horizontal > .0001f && horizontal < 4.f) {
             const Point3 right{forward.z / horizontal, 0, -forward.x / horizontal};
-            pan = clamp(dot(state.ambientDirection, right), -1, 1);
+            pan = clamp(dot(state.ambientDirection, right), -1, 1) * .75f * exterior / targetAmbient;
         }
     }
-    const float ambientBlend = __atomic_load_n(&state.ambientCommand, __ATOMIC_RELAXED) ? t.smooth : 1.f;
-    state.appliedAmbient += (targetAmbient - state.appliedAmbient) * ambientBlend;
-    state.appliedBearing += (pan - state.appliedBearing) * ambientBlend;
+    const unsigned now = w.tick();
+    const float elapsed = clamp(static_cast<float>(now - state.ambientTick), 0, 100);
+    state.ambientTick = now;
+    // The unmodified stereo bed is already playing before the first probe.
+    if (!__atomic_load_n(&state.ambientCommand, __ATOMIC_RELAXED)) state.appliedAmbient = 1.f;
+    const float time = targetAmbient < state.appliedAmbient ? 560.f : 210.f;
+    state.appliedAmbient += (targetAmbient - state.appliedAmbient) * elapsed / (time + elapsed);
+    state.appliedBearing += (pan - state.appliedBearing) * elapsed / (180.f + elapsed);
     const unsigned amplitude = static_cast<unsigned>(clamp(state.appliedAmbient, 0.f, 1.f) * 65535 + .5f);
     const unsigned bearing = static_cast<unsigned>((state.appliedBearing + 1.f) * 32767.f + .5f);
     __atomic_store_n(&state.ambientCommand, amplitude | bearing << 16, __ATOMIC_RELAXED);
@@ -608,10 +620,10 @@ extern "C" int re4play(AcousticState& state, NativeCue& slot) {
     return -1;
 }
 
-static void atmosphereMatrix(AcousticState& state, void* cue, unsigned command, unsigned mask) {
-    if (mask >> 18) return;
+static bool atmosphereMatrix(AcousticState& state, void* cue, unsigned command, unsigned mask) {
+    if (mask >> 18) return false;
     const unsigned channels = __builtin_popcount(mask);
-    if (!channels || channels > 18 || (channels > 1 && (mask & 3) != 3)) return;
+    if (!channels || channels > 18 || (channels > 1 && (mask & 3) != 3)) return false;
     const float amplitude = (command & 65535) * (1.f / 65535);
     const float pan = (command >> 16) * (1.f / 32767) - 1;
     const float leftToRight = clamp(pan, 0, 1);
@@ -629,12 +641,15 @@ static void atmosphereMatrix(AcousticState& state, void* cue, unsigned command, 
     const long result = reinterpret_cast<SetMatrix>(methods[4])(cue, 2, channels, matrix);
     if (result >= 0) ++state.ambientReads;
     else ++state.ambientErrors;
+    return result >= 0;
 }
 
 extern "C" void re4atm(AcousticState& state, const unsigned char* midi, const NativeCue* cues, unsigned mask) {
     constexpr unsigned midiStride = 0x94;
     unsigned command = __atomic_load_n(&state.ambientCommand, __ATOMIC_RELAXED);
     if (!command) command = 0x7fffffff; // Before the first geometry update, use the stock stereo image.
+    const bool layoutChanged = state.lastSpeakerMask != mask;
+    state.lastSpeakerMask = mask;
     for (unsigned i = 0; i < 8; ++i, midi += midiStride) {
         const unsigned index = field<unsigned>(midi, 0);
         if ((field<unsigned short>(midi, 0x4c) & 0x10) == 0 ||
@@ -645,10 +660,9 @@ extern "C" void re4atm(AcousticState& state, const unsigned char* midi, const Na
             continue;
         }
         void* object = cues[index].object;
-        if (state.lastAtmosphere[i] == object && state.lastAmbientCommand[i] == command) continue;
-        state.lastAtmosphere[i] = object;
+        if (!layoutChanged && state.lastAtmosphere[i] == object && state.lastAmbientCommand[i] == command) continue;
+        state.lastAtmosphere[i] = atmosphereMatrix(state, object, command, mask) ? object : nullptr;
         state.lastAmbientCommand[i] = command;
-        atmosphereMatrix(state, object, command, mask);
     }
 }
 

@@ -1,5 +1,5 @@
 #define PatchName "Elpestis Patch"
-#define PatchVersion "1.0.4"
+#define PatchVersion "1.0.5"
 
 [Setup]
 AppId=ElpestisPatchRE4UHD
@@ -58,6 +58,8 @@ const
   OriginalSha = '{#OriginalSha}';
   PatchedSha = '{#PatchedSha}';
   LoaderSha = '{#LoaderSha}';
+  SchedulerPatchedSha = '0a36af301defa6c93fe7f5cb9d4f3048c19c03ef62cae5ce3b4d576ac27f151c';
+  SchedulerLoaderSha = 'cdcce1ddc53960ccd1a264b6ee1f41d333cae0499e44b3f4947c0b19258dea02';
   TransitionPatchedSha = '39a1335074b5d9dcec5ff65fa0735785fde29827bc6f258802852a1f292fb902';
   PreviousPatchedSha = '6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a';
   PreviousLoaderSha = '65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1';
@@ -374,12 +376,13 @@ end;
 
 function IsPatchGame(Sha: String): Boolean;
 begin
-  Result := (Sha = PatchedSha) or (Sha = TransitionPatchedSha) or (Sha = PreviousPatchedSha);
+  Result := (Sha = PatchedSha) or (Sha = SchedulerPatchedSha) or
+            (Sha = TransitionPatchedSha) or (Sha = PreviousPatchedSha);
 end;
 
 function IsPatchLoader(Sha: String): Boolean;
 begin
-  Result := (Sha = LoaderSha) or (Sha = LanguageLoaderSha) or
+  Result := (Sha = LoaderSha) or (Sha = SchedulerLoaderSha) or (Sha = LanguageLoaderSha) or
             (Sha = TransitionLoaderSha) or (Sha = PreviousLoaderSha);
 end;
 

@@ -87,8 +87,9 @@ static long __stdcall destroyCue(TestCue* cue) {
 }
 
 static long __stdcall matrixCue(TestCue* cue, unsigned inputs, unsigned outputs, const float* matrix) {
-    check(inputs == 2 && outputs == 2, "The atmosphere keeps its native stereo source");
+    check(inputs == 2 && (outputs == 2 || outputs == 6), "The atmosphere keeps its native stereo source");
     ++cue->matrixCalls;
+    if (cue->fails) return -1;
     std::memcpy(cue->matrix, matrix, sizeof(cue->matrix));
     return 0;
 }
@@ -124,14 +125,59 @@ static void checkCueLifecycle() {
     re4atm(state, midi, cues, 3);
     check(object.matrixCalls == 1 && object.matrix[0] < .001f && object.matrix[1] > .24f,
           "The ambience uses one rightward matrix for a new aperture estimate");
-    state.ambientCommand = 0x7fff0000;
+    re4atm(state, midi, cues, 0x3f);
+    check(object.matrixCalls == 2, "A speaker layout change invalidates an unchanged matrix");
+    state.ambientCommand = 0x7fff6666;
+    object.fails = true;
     re4atm(state, midi, cues, 3);
-    check(object.matrixCalls == 2 && object.matrix[1] == 0 && object.matrix[3] == 0,
-          "A sealed enclosure removes the exterior bed from the stereo matrix");
+    object.fails = false;
+    re4atm(state, midi, cues, 3);
+    check(object.matrixCalls == 4 && state.ambientErrors == 1 && object.matrix[1] == 0 &&
+          std::abs(object.matrix[3] - .4f) < .001f, "Retry a rejected matrix on the next audio update");
     object.flags = 4;
     object.fails = true;
     check(re4play(state, cues[0]) == -1 && cues[0].object == nullptr && object.destroyCalls == 1,
           "A failed playback does not leave a prepared voice registered");
+}
+
+static long __stdcall setWet(void*, float, unsigned) { return 0; }
+
+static void checkAmbience(const AcousticTuning& tuning) {
+    void* methods[13]{};
+    methods[12] = reinterpret_cast<void*>(setWet);
+    TestCue voice{methods};
+    AcousticState state{};
+    float view[9]{};
+    view[8] = 1.f;
+    const AcousticWorld world{ray, nullptr, tick, nullptr, &state, 0, view};
+    float wet = 0;
+    const auto advance = [&](unsigned ms) {
+        now += ms;
+        re4verb(&voice, world, tuning, {}, &wet);
+        return (state.ambientCommand & 65535) / 65535.f;
+    };
+    state.space.initialized = 1;
+    state.ambientGain = 1;
+    state.ambientDirection = {1, 0, 0};
+    now = 0xffffff80u;
+    check(advance(50) == 1, "An outdoor cue starts at its authored level");
+    state.ambientGain = 0;
+    const float first = advance(50);
+    check(first > .94f && first < 1 && advance(0) == first, "A missed opening cannot abruptly mute ambience");
+    float level = first;
+    for (int i = 0; i < 80; ++i) {
+        const float next = advance(50);
+        check(next <= level && next >= .399f, "Stable decay through clock wraparound");
+        level = next;
+    }
+    check(level < .405f && std::abs(state.appliedBearing) < .01f, "Room tone settles at center");
+    state.ambientGain = .45f;
+    for (int i = 0; i < 30; ++i) level = advance(50);
+    check(level > .55f && level < .65f && state.appliedBearing > .2f, "An opening adds directional energy");
+    state.ambientGain = 1;
+    check(advance(2500) < .75f, "A long menu pause cannot skip the fade");
+    for (int i = 0; i < 30; ++i) level = advance(50);
+    check(level > .99f && state.appliedBearing <= .75f, "Full recovery with stereo width");
 }
 
 int main() {
@@ -143,9 +189,10 @@ int main() {
     constexpr AcousticTuning t{
         1, .5, .001, 1500, 96, 8500, 20000, 4500,
         {380, 850, 1550, 2900, 4600}, 620,
-        .015, .32, .48, 1700, .587, 2.8, .18, .18, 343,
+        .18, .38, .48, 1700, .587, 2.8, .18, .18, 343,
         .30, .81, 2, 85, 100, .4, 3.281
     };
+    checkAmbience(t);
     re4room(&listener, world, t);
     check(state.roomProfile == 3 && state.space.wet == t.closedWet, "Roof and room boundaries");
     check(state.solidAngle > 0 && state.ambientGain > 0 && state.ambientGain < 1 &&
@@ -247,7 +294,7 @@ int main() {
     const Point3 underCover{-22000, 0, 0};
     now += 150;
     re4room(&underCover, world, t);
-    check(state.roomProfile == 2 && state.space.wet < t.closedWet,
+    check(state.roomProfile == 2 && state.space.wet < t.closedWet && state.ambientGain == 1,
           "A large canopy adds reflection without the tail of four nearby walls");
     house.exteriorBarrier = true;
     listener = {12000, 0, 0};
@@ -266,6 +313,8 @@ int main() {
           re4rge(-1, 73, 100) == 73,
           "Near-field levels, disabled channels and invalid distances are preserved");
     const unsigned quietVoice = re4rge(23240, 0, 15);
+    check(re4rge(1800, 0, 55) >= 4 && re4rge(1800, 0, 0) == 0,
+          "Near curve gaps preserve a live voice and respect disabled channels");
     check(static_cast<unsigned>(quietVoice * .42f + .5f) >= 3 &&
           re4rge(45000, 0, 15) < quietVoice && re4rge(80000, 0, 15) == 0,
           "Partial cover leaves a quiet voice above the lifetime sentinel at 23 meters");

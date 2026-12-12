@@ -9,7 +9,8 @@
 struct IUnknown;
 
 namespace {
-constexpr DWORD nativeChecksum = 0x8c2764;
+constexpr DWORD nativeChecksum = 0x8be1c1;
+constexpr DWORD schedulerNativeChecksum = 0x8c2764;
 constexpr DWORD transitionNativeChecksum = 0x8be52f;
 constexpr DWORD previousNativeChecksum = 0x8be805;
 constexpr DWORD nativeImageSize = 0x1388000;
@@ -29,6 +30,7 @@ bool isSupportedNativeImage(const BYTE* image)
            pe->FileHeader.TimeDateStamp == nativeTimestamp &&
            pe->OptionalHeader.SizeOfImage == nativeImageSize &&
            (pe->OptionalHeader.CheckSum == nativeChecksum ||
+            pe->OptionalHeader.CheckSum == schedulerNativeChecksum ||
             pe->OptionalHeader.CheckSum == transitionNativeChecksum ||
             pe->OptionalHeader.CheckSum == previousNativeChecksum);
 }
@@ -66,7 +68,7 @@ BOOL CALLBACK initialize(PINIT_ONCE, PVOID, PVOID*)
     std::wcscpy(name + 1, L"dinput8.ini");
     if (isSupportedNativeImage(image)) {
         if (status != INVALID_HANDLE_VALUE) {
-            constexpr char header[] = "Elpestis Patch v1.0.4\r\n";
+            constexpr char header[] = "Elpestis Patch v1.0.5\r\n";
             DWORD written;
             WriteFile(status, header, sizeof(header) - 1, &written, nullptr);
         }

@@ -1,4 +1,4 @@
-# Build and verify v1.0.4
+# Build and verify v1.0.5
 
 ## Supported build
 
@@ -7,9 +7,9 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | File | SHA-256 |
 | --- | --- |
 | Original Steam executable | `19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a` |
-| Patched executable | `0a36af301defa6c93fe7f5cb9d4f3048c19c03ef62cae5ce3b4d576ac27f151c` |
-| Verified release loader | `cdcce1ddc53960ccd1a264b6ee1f41d333cae0499e44b3f4947c0b19258dea02` |
-| v1.0.4 Windows installer | `d460a1362ad2a25b0ff0b3193c1eb990048d70049f56aee99a8c781a1e489316` |
+| Patched executable | `7c38f6ae982527d22b495e2a8a0b6f17b711d2f0dea78a59ae20a253fb1672cb` |
+| Verified release loader | `57997b2e2e944fb857f5c3425a48a1b31581c5720d24b365158e06e099075af3` |
+| v1.0.5 Windows installer | `fd92676d916185ff3e68db4ce88f220bc047393286f35f24cdcbe00bbd503177` |
 
 The installer contains the patched game executable, a small restoration delta for earlier installs, and the patch's companion DLL. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
@@ -28,15 +28,15 @@ Get-FileHash -LiteralPath $stockExe -Algorithm SHA256
 python tools/build_release.py $stockExe --iscc $iscc
 ```
 
-The command compiles the x86 assembly stubs, C++ models, and companion DLL from the repository and packages them using the installer sources. It checks the resulting engine, DLL, and installer against the v1.0.4 fingerprints. The installer and `SHA256SUMS.txt` are written to `dist/` after a successful build.
+The command compiles the x86 assembly stubs, C++ models, and companion DLL from the repository and packages them using the installer sources. It checks the resulting engine, DLL, and installer against the fingerprints above. The installer and `SHA256SUMS.txt` are written to `dist/` after a successful build.
 
 The compiler flags preserve the aspect model's scalar memory accesses and generate the acoustics model without external math calls. The build also pins the loader's link order and timestamps and the installer payload timestamps.
 
 ## Verify the release installer
 
 ```powershell
-Get-FileHash .\dist\Elpestis-Patch-v1.0.4-Windows.exe -Algorithm SHA256
-python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.4-Windows.exe $stockExe
+Get-FileHash .\dist\Elpestis-Patch-v1.0.5-Windows.exe -Algorithm SHA256
+python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.5-Windows.exe $stockExe
 ```
 
 The release test verifies the installer, engine, and companion DLL digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.

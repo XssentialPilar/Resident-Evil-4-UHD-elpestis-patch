@@ -544,8 +544,12 @@ int wmain(int argc, wchar_t** argv)
     work[0x20] = 3;
     use<DWORD>(work + 0x501c) = 0x00800000;
     const unsigned beforeMixRefresh = audioRefreshes;
-    Sleep(25);
-    updateDynamicVolume();
+    // One sleep can land before the mixer's 20 ms interval on a coarse timer.
+    const DWORD mixStart = GetTickCount();
+    do {
+        Sleep(10);
+        updateDynamicVolume();
+    } while (audioRefreshes == beforeMixRefresh && GetTickCount() - mixStart < 250);
     check(buses[1] < 127 * 256 && audioRefreshes > beforeMixRefresh, "Dynamic mode updates the live native mix");
     setMovieVolume(nullptr, -100);
     check(lastMovieVolume == -100, "Dynamic mode preserves dialogue headroom in movies");

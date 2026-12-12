@@ -6,14 +6,14 @@ from display_patch import TEXT_RAW, TEXT_VA, jump, read_stub
 from pe import checksum, sha
 
 
-BASELINE_SHA = "6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a"
+BASELINE_SHA = "68afde6921fe428b1e2d660cedc945456f627785b51b2f6cf51c8764296e3a17"
 CAVE = 0x749920
 CAVE_END = 0x749B00
 
 
 def apply(baseline, stub):
     if sha(baseline) != BASELINE_SHA:
-        raise ValueError("Expected the verified v1.0.1 engine")
+        raise ValueError("Expected the verified acoustic engine baseline")
     image = bytearray(baseline)
     code = read_stub(stub)
     if not 12 < len(code) <= CAVE_END - CAVE:

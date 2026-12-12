@@ -215,8 +215,8 @@ process_gain:
     je .Lremember_cover
     cvtsi2ss xmm2, ecx
     movss xmm1, dword ptr [esp + 8]
-    mov eax, 0x41d00000              # 26 ms attack.
-    mov edx, 0x42280000              # 42 ms release.
+    mov eax, 0x43610000              # Fade into cover over a 225 ms time constant.
+    mov edx, 0x42b40000              # Recover a clear voice faster (90 ms).
     ucomiss xmm0, xmm1
     cmova eax, edx
     movd xmm3, eax
@@ -470,15 +470,20 @@ scale_gain_byte:
     jz .Lscaled
     cmp eax, 127
     ja .Lscaled
+    # The engine truncates again after applying the effects bus and ADSR.
+    # Leave headroom for these stages, bounded by the incoming level so
+    # authored fades, disabled channels and the far end of a curve survive.
+    mov ecx, 4
+    cmp eax, ecx
+    cmovb ecx, eax
     cvtsi2ss xmm1, eax
     mulss xmm1, xmm0
     mov eax, 0x3f000000
     movd xmm2, eax
     addss xmm1, xmm2
     cvttss2si eax, xmm1
-    test eax, eax
-    jnz .Lscaled
-    inc eax                          # Preserve the game's existing cue-lifetime sentinel.
+    cmp eax, ecx
+    cmovb eax, ecx
 .Lscaled:
     ret
 
