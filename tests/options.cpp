@@ -67,6 +67,50 @@ T& use(BYTE* pointer)
     return *reinterpret_cast<T*>(pointer);
 }
 
+extern "C" volatile LONG extrasMask;
+
+__attribute__((naked)) BYTE* runStick(BYTE*, BYTE*, BYTE*)
+{
+    __asm__("pushl %esi\n pushl %ebp\n movl 12(%esp),%esi\n movl 16(%esp),%ebp\n"
+            "movl $0x1e0,%eax\n call *20(%esp)\n popl %ebp\n popl %esi\n ret");
+}
+
+void checkStick()
+{
+    BYTE frame[0x540]{};
+    BYTE* base = frame + sizeof(frame);
+    const LONG saved = extrasMask;
+    // Return just before the game dereferences the shared pointer.
+    BYTE* end = at(0x967e64);
+    const BYTE original = *end;
+    *end = 0xc3;
+    FlushInstructionCache(GetCurrentProcess(), at(0x967e0f), 0x56);
+    for (int limit : {10, 30}) {
+        base[-0x52d] = static_cast<BYTE>(-limit);
+        base[-0x501] = limit;
+        for (int raw : {0, 64}) {
+            extrasMask = raw;
+            for (int x = -128; x <= 127; ++x)
+                for (int y = -128; y <= 127; ++y) {
+                    alignas(4) BYTE pad[24]{};
+                    pad[8] = static_cast<BYTE>(x);
+                    pad[9] = static_cast<BYTE>(y);
+                    use<DWORD>(pad + 20) = 1;
+                    check(runStick(pad, base, at(0x967e0f)) == systemSave, "Stick continuation pointer");
+                    const int dx = x < -limit ? 1 : x > limit ? 2 : 0;
+                    const int dy = y < -limit ? 4 : y > limit ? 8 : 0;
+                    check(use<DWORD>(pad + 20) == (1u | ((dx | dy) << 20)) &&
+                          pad[8] == static_cast<BYTE>(raw || dx ? x : 0) &&
+                          pad[9] == static_cast<BYTE>(raw || dy ? y : 0), "Stick flags and axes");
+                }
+        }
+    }
+    extrasMask = saved;
+    *end = original;
+    FlushInstructionCache(GetCurrentProcess(), end, 1);
+    std::puts("PASS 262144 right stick cases");
+}
+
 template <auto target>
 void stub(DWORD address)
 {
@@ -261,6 +305,7 @@ int wmain(int argc, wchar_t** argv)
     use<BYTE*>(at(0xc66cec)) = menu;
     use<BYTE*>(at(0xc06f3c)) = work;
     use<BYTE*>(at(0xc06f40)) = systemSave;
+    checkStick();
     use<BYTE>(at(0xc06f39)) = 0;
     use<BYTE>(at(0xc2b7aa)) = 0;
     work[0x4fa3] = 1;

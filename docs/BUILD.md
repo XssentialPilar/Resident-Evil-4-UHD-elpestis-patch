@@ -1,4 +1,4 @@
-# Build and verify v1.0.7
+# Build and verify v1.0.8
 
 ## Supported build
 
@@ -8,12 +8,12 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | --- | --- |
 | Original Steam executable | `19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a` |
 | Patched executable | `11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd` |
-| Verified release loader | `ae7eac967eb4f8597030b3218c89d2f97f3057adb67a05cc792963eed2910839` |
+| Verified release loader | `cf185abeab16d03f142ca5bbc7699724ac4fab7f58bd989a1a779c583d34980e` |
 | SDL x86 runtime | `2aee8bc9b9dc4fdb00890013ab872dbdd4f04c2c474f9d6f96c116835d0d6ef8` |
 | SDL license | `1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd` |
-| v1.0.7 Windows installer | `ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2` |
+| v1.0.8 Windows installer | `db22694003521320c68c21c013ce817eb1714e87245734d895eb1bfdf66c6691` |
 
-The refreshed v1.0.7 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The original v1.0.7 tag preserves the first installer. For the refreshed build, use [the exact source commit](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8) shown in the checkout command below. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
+The v1.0.8 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The v1.0.8 tag identifies the source for this installer. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
 ## Build the installer
 
@@ -24,7 +24,7 @@ Set `$stockExe` to a copy of the original executable with the first SHA-256 in t
 ```powershell
 git clone https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch.git
 cd Resident-Evil-4-UHD-elpestis-patch
-git switch --detach 773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8
+git switch --detach v1.0.8
 $stockExe = 'C:\Path\To\Original\bio4.exe'
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 Get-FileHash -LiteralPath $stockExe -Algorithm SHA256
@@ -42,15 +42,17 @@ The compiler flags preserve the aspect model's scalar memory accesses and genera
 ## Verify the release installer
 
 ```powershell
-Get-FileHash .\dist\Elpestis-Patch-v1.0.7-Windows.exe -Algorithm SHA256
-python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.7-Windows.exe $stockExe
+Get-FileHash .\dist\Elpestis-Patch-v1.0.8-Windows.exe -Algorithm SHA256
+python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.8-Windows.exe $stockExe
 ```
 
-To also verify upgrades from the previous release, append `--previous .\dist\Elpestis-Patch-v1.0.6-Windows.exe` to the test command. To test the earlier v1.0.7 installer, also pass `--original107 PATH` with the original installer saved separately. The test checks both an intact restore point and a missing backup.
+To test upgrades, add --previous PATH for v1.0.6, --original107 PATH for the first v1.0.7 installer and --refreshed107 PATH for its SDL update. Keep the two v1.0.7 files in separate folders. Each upgrade runs with and without a restore point.
 
 The release test checks this guide's checksum table against the builder, then verifies the installer, engine, companion DLL, SDL runtime and license digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
 
 ## Native regression tests
+
+The options test executes the patched right-stick path across all 65,536 axis pairs at two thresholds with the extra dead zone enabled and disabled. It checks the direction bits, axis values and pointer used by the next instruction, including the crash case X = 0, Y = -32 at threshold 30.
 
 Use the same x86 compiler as the installer build. The frame pacing, monitor, aspect, and options tests take the **patched executable** from the checksum table as their argument. The acoustics test runs with synthetic scenes and requires no executable input.
 

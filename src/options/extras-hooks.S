@@ -77,28 +77,25 @@ _shimQuit:
     call *_extrasQuitOriginal
     jmp *_extrasAfterQuit
 
-    .globl _shimStickX
-_shimStickX:
-    option 64, .LstickXOff
-    jmp .LstickXLoad
-.LstickXOff:
-    popfl
-    movb $0, 8(%esi)
-.LstickXLoad:
-    movb 9(%esi), %al
+    # AL is already known to be above the negative threshold. Keep the
+    # game's signed positive comparison and direction bits even with bit 6 on.
+    .macro stickAxis label, offset, direction
+    .globl \label
+\label:
+    cmpb %al, -0x501(%ebp)
+    jge 1f
+    orl $\direction, 0x14(%esi)
     ret
-
-    .globl _shimStickY
-_shimStickY:
-    option 64, .LstickYOff
-    jmp .LstickYLoad
-.LstickYOff:
-    popfl
-    movb $0, 9(%esi)
-.LstickYLoad:
-    movl _extrasGameGlobal, %eax
-    movl (%eax), %eax
+1:
+    option 64, 2f
     ret
+2:
+    popfl
+    movb $0, \offset(%esi)
+    ret
+    .endm
+    stickAxis _shimStickX, 8, 0x200000
+    stickAxis _shimStickY, 9, 0x800000
 
     .globl _shimLogo
 _shimLogo:

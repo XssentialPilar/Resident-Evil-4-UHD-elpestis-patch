@@ -85,6 +85,7 @@ def main():
     parser.add_argument("stock_exe", type=Path)
     parser.add_argument("--previous", type=Path, help="Optional official v1.0.6 installer for upgrade tests")
     parser.add_argument("--original107", type=Path, help="First v1.0.7 installer for in-place upgrades")
+    parser.add_argument("--refreshed107", type=Path, help="Updated v1.0.7 installer with SDL")
     args = parser.parse_args()
     installer = args.installer.resolve()
     verify_documented_checksums()
@@ -127,6 +128,8 @@ def main():
         for previous, expected_setup, expected_loader in (
             (args.previous, "a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63",
              "01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd"),
+            (args.refreshed107, "ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2",
+             "ae7eac967eb4f8597030b3218c89d2f97f3057adb67a05cc792963eed2910839"),
             (args.original107, "9ede1c4291329ccf68e953d4c86f3dd87198199d965cf2588c6ad498323a3005",
              "75b861d1cc9b6746d7bd9f6acddbe9a3be9153f42e0bf0450963eb89235421a1"),
         ):
@@ -135,7 +138,7 @@ def main():
             older = previous.resolve()
             assert sha(older.read_bytes()) == expected_setup
             for legacy in (False, True):
-                folder = scratch / older.stem / ("Legacy" if legacy else "Upgrade")
+                folder = scratch / expected_setup[:12] / ("Legacy" if legacy else "Upgrade")
                 (folder / "BIO4").mkdir(parents=True)
                 target = folder / "Bin32"
                 target.mkdir()
@@ -150,7 +153,7 @@ def main():
                 exercise("uninstall", "es", directory=folder, result="Removed")
                 verify_state(target, ORIGINAL_SHA, None)
                 assert (target / "dinput8.ini").read_bytes() == saved_settings
-            print(f"{older.stem} upgrades passed with and without a restore point", flush=True)
+            print(f"{older.stem} ({expected_setup[:12]}) upgrades passed with and without a restore point", flush=True)
 
         exercise("verify", result="Stock")
         assert not patch_dir.exists(), "Verification should not create a backup."

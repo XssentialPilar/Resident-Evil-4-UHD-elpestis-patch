@@ -2,7 +2,7 @@
 
 *Spes in Peste* · A community patch by Diego Porro for **Resident Evil 4 (2005)**, Steam UHD edition.
 
-[**Download v1.0.7 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/Elpestis-Patch-v1.0.7-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.7) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
+[**Download v1.0.8 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.8/Elpestis-Patch-v1.0.8-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.8) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.8/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
 
 **Elpestis automatically adapts the camera and interface to any aspect ratio the game can render.** It preserves the original 16:9 view without cropping, stretching, or squashing the image. The patch reads the active resolution and adjusts the layout for you, so there's no aspect ratio preset to select or HUD scale to configure.
 
@@ -12,11 +12,11 @@
 
 Elpestis also adjusts gameplay timing when frame rates fluctuate, models sound passing through openings and adds settings to the game's own **Options** menu.
 
-**Already using v1.0.7?** The updated installer keeps the same name and version. Download it again and choose **Install or repair the patch** to add PlayStation input support. The current file is **6,636,325 bytes**. Compare its [SHA-256 checksum](RELEASE.md#installer-sha-256) to identify the build.
+**Controller crash fix in v1.0.8.** Moving the right stick could close the game unexpectedly, even with the default dead zone. Close RE4 and choose **Install or repair the patch** over your existing installation. Both v1.0.7 builds are supported. Your settings are preserved.
 
 ## Install or upgrade
 
-1. Close the game and run [Elpestis-Patch-v1.0.7-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/Elpestis-Patch-v1.0.7-Windows.exe).
+1. Close the game and run [Elpestis-Patch-v1.0.8-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.8/Elpestis-Patch-v1.0.8-Windows.exe).
 2. Choose your language and select the Steam folder containing `BIO4`. To find it, open **Steam → Library → Resident Evil 4 (2005) → Manage → Browse local files**.
 3. Choose **Install or repair the patch**. You can install over an earlier version.
 4. Start the game from Steam and open **Options**.
@@ -90,4 +90,4 @@ Run the installer again with the game closed.
 
 The offline installer targets Windows 7 and later and supports [12 languages](docs/FEATURES.md#languages). Steam and the game have separate system requirements.
 
-[Exact installer source](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8) · [Source and test guide](docs/BUILD.md) · [Third-party notices](NOTICE.md) · [Report an issue](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/issues)
+[Exact installer source](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/v1.0.8) · [Source and test guide](docs/BUILD.md) · [Third-party notices](NOTICE.md) · [Report an issue](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/issues)

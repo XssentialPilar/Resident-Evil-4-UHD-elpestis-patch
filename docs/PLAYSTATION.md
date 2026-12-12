@@ -1,4 +1,4 @@
-# PlayStation prompts · v1.0.7
+# PlayStation prompts · v1.0.8
 
 The Windows installer includes the PS4-style button artwork in the companion DLL. Use a supported controller to switch prompts while playing or browsing the menus. The patch keeps your button assignments and supports all three native layouts.
 

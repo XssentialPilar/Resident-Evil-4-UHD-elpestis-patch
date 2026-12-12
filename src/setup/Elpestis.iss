@@ -1,5 +1,5 @@
 #define PatchName "Elpestis Patch"
-#define PatchVersion "1.0.7"
+#define PatchVersion "1.0.8"
 
 [Setup]
 AppId=ElpestisPatchRE4UHD
@@ -62,6 +62,8 @@ const
   LoaderSha = '{#LoaderSha}';
   RuntimeSha = '{#RuntimeSha}';
   LicenseSha = '{#LicenseSha}';
+  Refreshed107LoaderSha = 'ae7eac967eb4f8597030b3218c89d2f97f3057adb67a05cc792963eed2910839';
+  StickTestLoaderSha = 'bc78125128f26a942ab7e1f0a99ba6a4eb288b304ec41f7076f7cb5720669043';
   Original107LoaderSha = '75b861d1cc9b6746d7bd9f6acddbe9a3be9153f42e0bf0450963eb89235421a1';
   TimingLoaderSha = '01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd';
   PromptTestLoaderSha = 'b672aac7f4e13586a0eb273f6de1b237f64aaa8f400bc4a62d4886ec0e374071';
@@ -415,6 +417,7 @@ end;
 function IsPatchLoader(Sha: String): Boolean;
 begin
   Result := (Sha = LoaderSha) or (Sha = Original107LoaderSha) or
+            (Sha = Refreshed107LoaderSha) or (Sha = StickTestLoaderSha) or
             (Sha = TimingLoaderSha) or (Sha = PromptTestLoaderSha) or
             (Sha = AcousticLoaderSha) or
             (Sha = SchedulerLoaderSha) or (Sha = LanguageLoaderSha) or

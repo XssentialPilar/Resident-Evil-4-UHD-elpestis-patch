@@ -1,4 +1,4 @@
-# Elpestis Patch v1.0.7 · Player guide
+# Elpestis Patch v1.0.8 · Player guide
 
 [Installation and recovery](../README.md#install-or-upgrade) · [Controller setup](CONTROLLERS.md) · [Frame-time results](#frame-time-results) · [Build and tests](BUILD.md)
 
@@ -60,7 +60,7 @@ The installer has its own language selector. It supports English, Spanish, Frenc
 
 The [frame test](../tests/frame-pacing.cpp) runs the clock routines from the patched executable with controlled frame durations. Each row ends after 200 repetitions, without a steady interval at the end to let the simulation catch up.
 
-| Frame sequence in milliseconds | Elapsed time | Simulated in v1.0.5 | Simulated in v1.0.7 | Peak lag in v1.0.7 |
+| Frame sequence in milliseconds | Elapsed time | Simulated in v1.0.5 | Simulated in v1.0.8 | Peak lag in v1.0.8 |
 | --- | ---: | ---: | ---: | ---: |
 | 85, 5, 5, 5 | 20.000 s | 12.182 s | 20.000 s | 0.00 ms |
 | 120, 4, 4, 4 | 26.400 s | 12.311 s | 26.400 s | 20.00 ms |

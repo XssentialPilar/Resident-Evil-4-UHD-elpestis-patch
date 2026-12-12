@@ -17,7 +17,7 @@ extern "C" {
 volatile LONG extrasMask;
 uintptr_t extrasPickupOriginal, extrasFilterOriginal, extrasSharpBuffer, extrasOriginalBuffer;
 uintptr_t extrasAfterGrain, extrasWaterScale, extrasOriginalWater, extrasQuitOriginal, extrasAfterQuit;
-uintptr_t extrasGameGlobal, extrasMenuSlot, extrasAfterParentRow, extrasStockHints, extrasFindString;
+uintptr_t extrasMenuSlot, extrasAfterParentRow, extrasStockHints, extrasFindString;
 uintptr_t extrasAfterHint, extrasStockSelect, extrasParentContinue, extrasParentReturn;
 uintptr_t extrasAfterPage, extrasStockPage;
 uintptr_t extrasParentSetup, extrasAfterLogoCompare, extrasSkipLogo, extrasAudioTickOriginal;
@@ -154,7 +154,7 @@ void setEnabled(unsigned row, bool enabled)
 }
 
 using Shim = void (*)();
-using Instruction = std::array<BYTE, 16>;
+using Instruction = std::array<BYTE, 21>;
 struct Hook {
     DWORD site;
     unsigned length;
@@ -186,8 +186,10 @@ const Hook hooks[] = {
     {0x5e9ea0, 6, {0x55, 0x8b, 0xec, 0x83, 0xec, 0x68}, shimGrain},
     {0x6118de, 6, {0xdc, 0x0d, 0x70, 0x20, 0xb1, 0x00}, shimWater, 0xe8, 2},
     {0x6e0ace, 8, {0x6a, 0x5a, 0x53, 0xe8, 0x5a, 0xde, 0xd2, 0xff}, shimQuit},
-    {0x967e36, 7, {0xc6, 0x46, 0x08, 0x00, 0x8a, 0x46, 0x09}, shimStickX, 0xe8},
-    {0x967e5b, 9, {0xc6, 0x46, 0x09, 0x00, 0xa1, 0x40, 0x6f, 0xc0, 0x00}, shimStickY, 0xe8, 5},
+    // Keep the shared loads at 967e3a and 967e5f intact. Negative axes jump
+    // straight there. Replace only the positive and neutral branches together.
+    {0x967e25, 21, {0x38,0x85,0xff,0xfa,0xff,0xff,0x7d,0x09,0x81,0x4e,0x14,0,0,0x20,0,0xeb,4,0xc6,0x46,8,0}, shimStickX, 0xe8},
+    {0x967e4a, 21, {0x38,0x85,0xff,0xfa,0xff,0xff,0x7d,0x09,0x81,0x4e,0x14,0,0,0x80,0,0xeb,4,0xc6,0x46,9,0}, shimStickY, 0xe8},
     {0x744654, 5, {0xa1, 0xec, 0x6c, 0xc6, 0x00}, shimParentRow, 0xe9, 1},
     {0x744350, 5, {0xe8, 0x8d, 0xe5, 0xcb, 0xff}, shimParentSetup, 0xe8},
     {0x7446ef, 15, {0x8b, 0x04, 0x95, 0xd8, 0xb6, 0xc1, 0x00, 0x50, 0x8b, 0xcb, 0xe8, 0x77, 0xf4, 0xcb, 0xff},
@@ -253,7 +255,6 @@ void setAddresses()
     extrasOriginalWater = gameAddress(0xb12070);
     extrasQuitOriginal = gameAddress(0x40e930);
     extrasAfterQuit = gameAddress(0x6e0ad6);
-    extrasGameGlobal = gameAddress(systemSaveAddress);
     extrasMenuSlot = gameAddress(menuAddress);
     extrasAfterParentRow = gameAddress(0x744659);
     extrasStockHints = gameAddress(0xc1b6d8);
