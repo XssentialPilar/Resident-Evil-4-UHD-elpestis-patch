@@ -1,6 +1,6 @@
 # Elpestis Patch v1.0.7 · Player guide
 
-[Installation and recovery](../README.md#install-or-upgrade) · [Frame-time results](#frame-time-results) · [Build and tests](BUILD.md)
+[Installation and recovery](../README.md#install-or-upgrade) · [Controller setup](CONTROLLERS.md) · [Frame-time results](#frame-time-results) · [Build and tests](BUILD.md)
 
 ## Display
 
@@ -31,6 +31,12 @@ The game selects PlayStation symbols for supported Sony pads and returns to its 
 | Reload Without Aiming | Use the reload key or the button assigned by your controller layout. |
 | Flip Items With Keyboard | While moving an inventory item, use **Insert / Page Up** or **Home / End**. |
 
+### Motion and feedback
+
+The **Controller Sensitivity** slider adjusts aiming in RE4. To adjust motion separately, edit `MotionSensitivity` under `[CONTROLLER]` in `Bin32/dinput8.ini` and restart the game. The default is 100. Set it to 0 to disable motion and touch swipes while retaining stick input.
+
+Hold **L2** for tilt or gyro control on supported devices. With a touchpad, swipe while holding L2 to adjust the view or click the pad to send Back. DualSense users can turn off trigger resistance with `AdaptiveTriggers=0` and choose conventional vibration with `USBHaptics=0`. See [all controller settings](CONTROLLERS.md#local-settings).
+
 ## Extras
 
 | Group | Options |
@@ -54,7 +60,7 @@ The installer has its own language selector. It supports English, Spanish, Frenc
 
 The [frame test](../tests/frame-pacing.cpp) runs the clock routines from the patched executable with controlled frame durations. Each row ends after 200 repetitions, without a steady interval at the end to let the simulation catch up.
 
-| Frame sequence in milliseconds | Elapsed time | Simulated in v1.0.5 | Simulated in v1.0.6 | Peak lag in v1.0.6 |
+| Frame sequence in milliseconds | Elapsed time | Simulated in v1.0.5 | Simulated in v1.0.7 | Peak lag in v1.0.7 |
 | --- | ---: | ---: | ---: | ---: |
 | 85, 5, 5, 5 | 20.000 s | 12.182 s | 20.000 s | 0.00 ms |
 | 120, 4, 4, 4 | 26.400 s | 12.311 s | 26.400 s | 20.00 ms |

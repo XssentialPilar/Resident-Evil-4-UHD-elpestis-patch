@@ -10,9 +10,9 @@
 
 *The village trail at 1920 × 1200 (16:10). The camera shows more above and below the original frame while Leon's health meter stays round and anchored to the lower-right corner.*
 
-Elpestis also models how sound travels through the environment and adds settings to the game's own **Options** menu. Version 1.0.7 adds **automatic PlayStation prompts**. Use a recognized PlayStation controller to switch the button symbols, controller diagrams and Controls menu text. Move an Xbox controller to restore the original Xbox 360 labels. Keyboard and mouse prompts follow their own inputs.
+Elpestis also adjusts gameplay timing when frame rates fluctuate, models sound passing through openings and adds settings to the game's own **Options** menu.
 
-The installer includes the artwork and the [PlayStation input module](docs/CONTROLLERS.md). Run **Install or repair** to update an earlier v1.0.7 installation. See [controller compatibility and manual overrides](docs/PLAYSTATION.md) if an adapter hides your controller's identity.
+**Already using v1.0.7?** The updated installer keeps the same name and version. Download it again and choose **Install or repair the patch** to add PlayStation input support. The current file is **6,636,325 bytes**. Compare its [SHA-256 checksum](RELEASE.md#installer-sha-256) to identify the build.
 
 ## Install or upgrade
 
@@ -22,6 +22,21 @@ The installer includes the artwork and the [PlayStation input module](docs/CONTR
 4. Start the game from Steam and open **Options**.
 
 **Compatibility.** Use the 2014 Steam port, app ID `254700`. Setup replaces `Bin32/bio4.exe` and `Bin32/dinput8.dll`. It also installs `Bin32/Elpestis-SDL3.dll` and its license. Other mods replacing these files need a compatible build. Setup preserves saves, game data, and `dinput8.ini`.
+
+## PlayStation controllers
+
+Connect your controller to Windows, then press a button in RE4. The game switches to PS4-style symbols in gameplay, illustrated tutorials and all three controller layouts. **Options → Controls** updates the controller name and help text in the selected language. Xbox input restores the Xbox 360 labels. Keyboard and mouse input restores the appropriate key prompts.
+
+| Controller | What to expect |
+| --- | --- |
+| DualShock 2 | Recognized USB adapters select PlayStation symbols. The adapter determines which controls reach Windows. |
+| SIXAXIS and DualShock 3 | Tilt controls and player lights with a compatible Windows driver. DualShock 3 also supports vibration. |
+| DualShock 4 | Gyro, touchpad, vibration and battery light over USB, Bluetooth or the official receiver. |
+| DualSense and DualSense Edge | Gyro, touchpad, battery light and adaptive triggers. A compatible USB audio endpoint enables synthesized haptics. Bluetooth uses conventional vibration. Edge shortcuts are optional. |
+
+Hold **L2** to use motion input and release it to recenter. If the symbols change but motion or feedback is missing, check whether Steam Input or a mapper is handling the pad. [Connection and settings guide](docs/CONTROLLERS.md) · [Button artwork and layouts](docs/PLAYSTATION.md)
+
+The input tests used six virtual profiles. Physical USB and Bluetooth testing is still pending.
 
 ## How the picture fits your monitor
 
@@ -75,4 +90,4 @@ Run the installer again with the game closed.
 
 The offline installer targets Windows 7 and later and supports [12 languages](docs/FEATURES.md#languages). Steam and the game have separate system requirements.
 
-[Source and test guide](docs/BUILD.md) · [Third-party notices](NOTICE.md) · [Report an issue](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/issues)
+[Exact installer source](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8) · [Source and test guide](docs/BUILD.md) · [Third-party notices](NOTICE.md) · [Report an issue](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/issues)

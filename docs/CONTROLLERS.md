@@ -56,11 +56,23 @@ PromptTrace=0
 * The global style accepts `auto`, `original` and `playstation`. In auto mode, use the corresponding per-slot key for an anonymous virtual controller. Windows can reassign slot numbers after reconnection. DirectInput accepts up to 64 comma-separated product pairs per list, such as `PlayStationProducts=0079:0006,0810:0001`. OriginalProducts takes priority. These settings change legends only.
 * Set `PromptTrace=1` to write device events and slot changes to `dinput8.ini.prompts.log`. The normal compatibility log records bridge initialization.
 
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Only Xbox symbols appear | Set `PromptStyle=auto` and press a button. If a mapper hides the model, set the matching `PromptStyleXInput0` through `PromptStyleXInput3` value to `playstation`. |
+| One press moves two rows | Exit the external mapper or disable Steam Input for RE4. If you prefer your mapper, set `PlayStationHID=0` and keep its input path. |
+| Motion never engages | Check `PlayStationHID=1` and `MotionSensitivity=100`, restart RE4 and hold L2. Check that Windows exposes a compatible sensor. |
+| DualSense vibrates without USB haptics | Use a data cable and check the four-channel audio endpoint. With tracing enabled, `open-usb-haptics` confirms that the patch opened it. |
+| The input module is missing | Close RE4 and run **Verify the game files** in the [current installer](../README.md#install-or-upgrade). Choose **Install or repair the patch** if verification fails. |
+
+For a device report, include the model, connection type, Windows driver, active mapper and relevant lines from `Bin32/dinput8.ini.prompts.log`. Set `PromptTrace=0` and restart the game when finished.
+
 ## Routing and validation
 
 Physical XInput slots have priority. The bridge opens recognized PS3, PS4 and PS5 HID gamepads on free slots and skips their duplicate DirectInput products. When [Steam Input](https://partner.steamgames.com/doc/api/ISteamInput#GetControllerForGamepadIndex) reports a PlayStation family, that family stays with Steam. Two identical models with different routing cannot always be disambiguated. Avoid mixing providers for identical pads.
 
-The catalog holds 222 VID/PID pairs for automatic legends, including adapters and licensed variants. Some models share an ID. The [0810:0001 Twin USB adapter](https://github.com/nefarius/DsHidMini/blob/master/docs/TWIN_USB_ADAPTER.md) additionally requires both joystick collections. Unknown devices retain their original legends.
+The catalog holds 222 vendor and product ID pairs for automatic legends, including adapters and licensed variants. This count measures identifiers. Physical validation is tracked separately. Some models share an ID. The [0810:0001 Twin USB adapter](https://github.com/nefarius/DsHidMini/blob/master/docs/TWIN_USB_ADAPTER.md) additionally requires both joystick collections. Unknown devices retain their original legends.
 
 See [Build and verify](BUILD.md) for the build procedure and the virtual device tests. The installer includes the SDL 3.4.22 x86 runtime and its license.
 

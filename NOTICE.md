@@ -18,7 +18,7 @@ The optional extraction tool uses the separate [re4-lfs-memory](https://github.c
 
 ## Controller runtime
 
-The installer includes the unmodified x86 runtime from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22), renamed to `Elpestis-SDL3.dll`. Its license is installed alongside it as `Elpestis-SDL3-LICENSE.txt`. The [controller guide](docs/CONTROLLERS.md) links the SDL and GameControllerDB data used to identify product IDs.
+The installer includes the unmodified x86 runtime from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22), renamed to `Elpestis-SDL3.dll`. Its license is installed alongside it as `Elpestis-SDL3-LICENSE.txt`. The [catalog generator](tools/controller_ids.py) extracts numeric product IDs from [SDL](https://github.com/libsdl-org/SDL/blob/b08d543fe2fc7995e51dceb481cbc71fc7ad609c/src/joystick/controller_list.h) and [SDL GameControllerDB](https://github.com/gabomdq/SDL_GameControllerDB/blob/7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de/gamecontrollerdb.txt). See the [controller guide](docs/CONTROLLERS.md#routing-and-validation) for source verification and device coverage.
 
 ## Inno Setup
 

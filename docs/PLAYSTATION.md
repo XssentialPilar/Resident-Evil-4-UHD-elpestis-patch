@@ -11,6 +11,12 @@ See [PlayStation controller support](CONTROLLERS.md) for device routing, USB and
 * A mapper that exposes only an anonymous virtual Xbox controller can hide the physical model. In Bin32/dinput8.ini under [CONTROLLER], PromptStyle=auto is the default. PromptStyle=playstation forces the PlayStation set for all gamepads. PromptStyle=original disables the replacement. Restart after editing the file. Changing pads during play requires no restart.
 * PromptTrace=1 enables diagnostic records in dinput8.ini.prompts.log next to the DLL. The normal setting is off.
 
+## Checking the active device
+
+Open **Options → Controls** and press a PlayStation button. Check the controller name, its help text and the button symbols. Move the mouse, then use an Xbox pad to check both transitions. If every pad shows the same icons, check `PromptStyle` first.
+
+The [per-slot and per-product overrides](CONTROLLERS.md#local-settings) change which symbols appear. Motion and vibration depend on the input path. Use the [connection guide](CONTROLLERS.md#connecting-a-controller) if the symbols look correct but sensors are unavailable.
+
 ## Coverage and boundaries
 
 The resource manifest records SHA-256, dimensions, positions and source offsets. There are 120 distinct mixed or individual prompt textures, 70 instruction textures, 8 control diagrams, 8 controller help textures and 14 tutorial examples. Multiple locales and quality levels can share the same binary. The pack retains per-layout callouts and per-lesson highlights. Text, keyboard pages, ordinary scene textures and game logic remain under game control.
@@ -26,11 +32,11 @@ Use the compiler in [BUILD.md](BUILD.md), Python 3.12 and Pillow 13.0.0. Extract
 ```powershell
 New-Item -ItemType Directory -Force dist/ps-dev
 x86_64-w64-mingw32-clang++ -std=c++17 -O2 -static -municode -I C:/Dev/re4-lfs-memory tools/read_prompt_lfs.cpp -o dist/ps-dev/read.exe
-python tools/build_prompts.py --reader dist/ps-dev/read.exe --pack "C:/Dev/HDproject1.1 - BUTTONS PS" --originals "D:/SteamLibrary/steamapps/common/Resident Evil 4"
+python tools/build_prompts.py --pack-only --reader dist/ps-dev/read.exe --pack "C:/Dev/HDproject1.1 - BUTTONS PS" --originals "D:/SteamLibrary/steamapps/common/Resident Evil 4"
 i686-w64-mingw32-clang++ -std=c++17 -O2 -static -I dist/ps-dev tests/ps-prompts.cpp -lbcrypt -ld3d9 -o dist/ps-dev/check.exe
 & ./dist/ps-dev/check.exe dist/ps-dev/cache
 ```
 
-The artwork rebuild uses local game data for the original backgrounds behind printed buttons. The extraction cache is disposable. Use the release installer to update, verify or remove the patch.
+The `--pack-only` flag generates the texture test inputs. Use the [release builder](BUILD.md#build-the-installer) to compile the full companion with HID support. The artwork rebuild uses local game data for the original backgrounds behind printed buttons. The extraction cache is disposable. Use the release installer to update, verify or remove the patch.
 
 The test exercises simulated identity changes, all translated controller labels, texture matching, rejection of changed input bytes, mip-level counts, restoration and pixel containment. A real controller test is still needed for physical device recognition and input-to-display latency. Check both directions with two controllers, including analog input while the Controls page stays open, all three layouts, QTEs, map, inventory, rankings, tutorials, language changes and device reconnection.

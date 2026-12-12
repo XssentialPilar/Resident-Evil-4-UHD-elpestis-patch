@@ -13,7 +13,7 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | SDL license | `1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd` |
 | v1.0.7 Windows installer | `ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2` |
 
-The refreshed v1.0.7 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The original v1.0.7 tag preserves the first installer. For the refreshed build, use the source commit linked in the release notes. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
+The refreshed v1.0.7 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The original v1.0.7 tag preserves the first installer. For the refreshed build, use [the exact source commit](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8) shown in the checkout command below. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
 ## Build the installer
 
@@ -24,14 +24,14 @@ Set `$stockExe` to a copy of the original executable with the first SHA-256 in t
 ```powershell
 git clone https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch.git
 cd Resident-Evil-4-UHD-elpestis-patch
-git switch main
+git switch --detach 773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8
 $stockExe = 'C:\Path\To\Original\bio4.exe'
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 Get-FileHash -LiteralPath $stockExe -Algorithm SHA256
 python tools/build_release.py $stockExe --iscc $iscc
 ```
 
-The first build downloads the pinned SDL 3.4.22 source and x86 runtime archives. For an offline build, place both unmodified archives in `dist/sdl-cache` or pass `--cache PATH`. The builder verifies both SHA-256 digests before extracting the headers, runtime and license. Add `--test-controllers` to run virtual controller and haptic signal tests.
+The first build downloads the pinned SDL 3.4.22 source and x86 runtime archives. For an offline build, place `SDL3-3.4.22.tar.gz` and `SDL3-3.4.22-win32-x86.zip` from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) in `dist/sdl-cache` or pass `--cache PATH`. The builder verifies both SHA-256 digests before extracting the headers, runtime and license. Add `--test-controllers` to run virtual controller and haptic signal tests.
 
 The command compiles the x86 assembly stubs, C++ models, and companion DLL from the repository and packages them using the installer sources. It checks the resulting engine, DLL, and installer against the fingerprints above. The installer and `SHA256SUMS.txt` are written to `dist/` after a successful build.
 
@@ -48,7 +48,7 @@ python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.7-Windows.exe $stockE
 
 To also verify upgrades from the previous release, append `--previous .\dist\Elpestis-Patch-v1.0.6-Windows.exe` to the test command. To test the earlier v1.0.7 installer, also pass `--original107 PATH` with the original installer saved separately. The test checks both an intact restore point and a missing backup.
 
-The release test checks this guide's checksum table against the builder, then verifies the installer, engine, and companion DLL digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
+The release test checks this guide's checksum table against the builder, then verifies the installer, engine, companion DLL, SDL runtime and license digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
 
 ## Native regression tests
 
@@ -60,7 +60,7 @@ Use the same x86 compiler as the installer build. The frame pacing, monitor, asp
 | `tests/monitor.cpp` | Test source | `-std=c++20 -municode` |
 | `tests/aspect.cpp` | Test source and `src/engine/aspect-model.cpp` | `-std=c++20 -municode -Isrc/engine -fno-slp-vectorize` |
 | `tests/acoustics.cpp` | Test source and `src/engine/acoustics-model.cpp` | `-std=c++17 -Isrc/engine -fno-math-errno` |
-| `tests/options.cpp` | Test source and the `LOADER_SOURCES` in `tools/build_release.py`, excluding `dinput8.cpp` | `-std=c++17 -municode -Isrc/options -Idist/test -DELP_PS_PROMPTS -lbcrypt` |
+| `tests/options.cpp` | Companion sources, HID and USB haptics | Use the complete command below |
 
 For the options test, generate the same include used in the installer build and compile the sources with the PlayStation features enabled. Run the release builder first to populate the SDL archive cache.
 

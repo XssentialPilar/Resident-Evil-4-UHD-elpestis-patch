@@ -1,10 +1,12 @@
 # Elpestis Patch v1.0.7
 
-**Automatic PlayStation prompts for Resident Evil 4 UHD** · Steam edition (2014), app ID 254700
+**PlayStation input and automatic prompts for Resident Evil 4 UHD** · Steam edition (2014), app ID 254700
 
 ## Install or upgrade
 
-1. Close the game and run **Elpestis-Patch-v1.0.7-Windows.exe**.
+If you installed the first v1.0.7 build, download the updated installer and run it again. Both builds have the same version number. The updated download is **6,636,325 bytes**.
+
+1. Close the game and run [Elpestis-Patch-v1.0.7-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/Elpestis-Patch-v1.0.7-Windows.exe).
 2. Choose your language and select the Steam game folder containing `BIO4`.
 3. Choose **Install or repair the patch**. Existing installations can update directly.
 4. Launch the game from Steam. Use a supported controller to switch the prompts.
@@ -24,10 +26,16 @@ The updated installer adds PlayStation HID support, including motion input, touc
 
 The automated tests covered 220 original Direct3D 9 textures and 40,000 simulated PlayStation-to-Xbox changes. Six controller profiles passed virtual input tests. Physical USB and Bluetooth behavior and end-to-end latency remain unverified.
 
+## Verification
+
+Installation, verification and removal passed in all 12 installer languages. Upgrades from v1.0.6 and the first v1.0.7 build passed with and without a restore point. A clean rebuild produced the same installer checksum.
+
 ## Installer SHA-256
 
 ```text
 ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2  Elpestis-Patch-v1.0.7-Windows.exe
 ```
 
-[Controller guide](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/main/docs/CONTROLLERS.md) · [Settings](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/main/docs/FEATURES.md) · [Build and tests](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/main/docs/BUILD.md) · [Changes since v1.0.6](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/compare/v1.0.6...v1.0.7)
+[Controller guide](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/main/docs/CONTROLLERS.md) · [Settings](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/main/docs/FEATURES.md) · [Build and tests](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/main/docs/BUILD.md) · [Changes since v1.0.6](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/compare/v1.0.6...773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8)
+
+[Source for this installer](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/773afcdfb4d50a9fdb2b6e82c6ea72bfa94e12c8). The v1.0.7 tag retains the first build.
