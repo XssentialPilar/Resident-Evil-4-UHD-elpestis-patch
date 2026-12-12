@@ -4,7 +4,7 @@
 
 [**Download v1.0.6 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/Elpestis-Patch-v1.0.6-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.6) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
 
-![Leon on the village trail with the HUD at the lower right on a 16:10 display](docs/media/forest.jpg)
+![Leon facing two crows on the village trail, with the HUD at the lower right in Elpestis Patch v1.0.6](docs/media/village-trail.png)
 
 Elpestis adjusts the camera and HUD to your display, models how sound travels through the environment, and adds settings to the game's own **Options** menu. Version 1.0.6 addresses slow motion during rapid frame-rate changes, stalled animation blends, and freezes when returning from menus.
 
