@@ -1,4 +1,4 @@
-# Elpestis Patch v1.0.6 · Player guide
+# Elpestis Patch v1.0.7 · Player guide
 
 [Installation and recovery](../README.md#install-or-upgrade) · [Frame-time results](#frame-time-results) · [Build and tests](BUILD.md)
 
@@ -21,6 +21,8 @@ When a wall interrupts the direct path between a voice and the listener, the pat
 For environmental sound, the apparent size of nearby openings changes with distance and angle. A diffuse background remains audible as the directional component fades. The engine smooths brief gaps in geometry measurements and adjusts reflections to the surrounding space. It relies on collision geometry, so a visible opening and its acoustic boundary can differ.
 
 ## Controls
+
+The game selects PlayStation symbols for supported Sony pads and returns to its original icons on Xbox input. The Controls menu updates the controller name and its description in the selected language. Moving the mouse changes the input legends while preserving the last controller name. [See device detection, layout coverage and troubleshooting](PLAYSTATION.md).
 
 | Option | Behavior |
 | --- | --- |

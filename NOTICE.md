@@ -10,6 +10,12 @@ The [village trail](docs/media/village-trail.png) screenshot is the original PNG
 
 The language integration draws on function references from [emoose's RE4 UHD research database](https://github.com/emoose/re4-research/issues/3).
 
+## PlayStation controller artwork
+
+The PlayStation symbols and controller illustrations are adapted from the *PlayStation Buttons pack for RE4 HD project 1.1* (`HDproject1.1 - BUTTONS PS(v2-fix).rar`). The [artwork guide](docs/PLAYSTATION.md) describes the source fingerprints and extraction process. The archive and full HD Project interface are excluded. PlayStation, DualShock and DualSense are trademarks of Sony Interactive Entertainment. Xbox is a trademark of Microsoft. This community patch is independent of those companies.
+
+The optional extraction tool uses the separate [re4-lfs-memory](https://github.com/kreedyk/re4-lfs-memory/tree/751ac9b56e19aabaed57fca972256eb2485c1e32) header by kreedyk. That dependency is used only for regenerating artwork.
+
 ## Inno Setup
 
 The installer uses [Inno Setup](https://jrsoftware.org/inno-setup) by Jordan Russell and Martijn Laan. The Chinese wizard language files in `src/setup/languages` are from the Inno Setup 6.7.3 source distribution. They retain their upstream notices and are covered by [licenses/inno-setup.txt](licenses/inno-setup.txt).

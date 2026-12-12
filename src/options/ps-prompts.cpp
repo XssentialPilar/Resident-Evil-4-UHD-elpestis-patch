@@ -1,0 +1,317 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <bcrypt.h>
+#include <d3d9.h>
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <memory>
+#include "ps-prompts.h"
+
+extern "C" { uintptr_t promptStateAddress; }
+
+namespace {
+using namespace prompts;
+struct Cell {
+    unsigned short left, top, right, bottom, x, y, srcX, srcY, width, height;
+};
+struct Target {
+    unsigned size;
+    unsigned short width, height, first, count;
+    BYTE digest[32];
+};
+#include "ps-data.inc"
+
+constexpr GUID variantKey{0x67c58680,0x7d64,0x4bd7,{0xab,0xdc,0x80,0x88,0x83,0x09,0x83,0x3e}};
+using Load = HRESULT (WINAPI*)(IDirect3DDevice9*, const void*, UINT, UINT, UINT, UINT, DWORD,
+    D3DFORMAT, D3DPOOL, DWORD, DWORD, D3DCOLOR, void*, PALETTEENTRY*, IDirect3DTexture9**);
+using Copy = HRESULT (WINAPI*)(IDirect3DSurface9*, const PALETTEENTRY*, const RECT*,
+    IDirect3DSurface9*, const PALETTEENTRY*, const RECT*, DWORD, D3DCOLOR);
+using Filter = HRESULT (WINAPI*)(IDirect3DBaseTexture9*, const PALETTEENTRY*, UINT, DWORD);
+Load load;
+Copy copySurface;
+Filter filterTexture;
+BYTE* game;
+Mode mode;
+std::atomic<unsigned> padType{0};
+std::atomic<bool> lastPadPS{false};
+std::atomic<bool> seen[8192]{};
+BCRYPT_ALG_HANDLE shaProvider;
+wchar_t tracePath[MAX_PATH];
+bool tracing;
+
+template<class T> T& field(unsigned va) { return *reinterpret_cast<T*>(game + (va - 0x400000)); }
+
+void trace(const char* event, unsigned a, unsigned b)
+{
+    if (!tracing) return;
+    char line[120];
+    int n = std::snprintf(line, sizeof line, "%s %u %u\r\n", event, a, b);
+    HANDLE file = CreateFileW(tracePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                             nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written;
+    if (n > 0 && n < static_cast<int>(sizeof line)) WriteFile(file, line, n, &written, nullptr);
+    CloseHandle(file);
+}
+
+// Resolve only the documented, versioned Steamworks interfaces on the game
+// input thread. Do not load a second steam_api.dll or open a second session.
+template <class F> F method(void* object, unsigned slot)
+{
+    return reinterpret_cast<F>((*static_cast<void***>(object))[slot]);
+}
+
+unsigned steamPad(unsigned index)
+{
+
+    using Handle = int (__cdecl*)();
+    using Factory = void* (__cdecl*)(const char*, int*);
+    using Generic = void* (__thiscall*)(void*, int, int, const char*);
+    using Init = bool (__thiscall*)(void*, bool);
+    using Pad = uint64_t (__thiscall*)(void*, int);
+    using Type = int (__thiscall*)(void*, uint64_t);
+    static void* input = nullptr;
+    static bool unavailable = false;
+    if (unavailable) return 0;
+    if (!input) {
+        HMODULE api = GetModuleHandleW(L"steam_api.dll");
+        HMODULE client = GetModuleHandleW(L"steamclient.dll");
+        if (!api || !client) return 0;
+        auto user = reinterpret_cast<Handle>(GetProcAddress(api, "SteamAPI_GetHSteamUser"));
+        auto pipe = reinterpret_cast<Handle>(GetProcAddress(api, "SteamAPI_GetHSteamPipe"));
+        auto factory = reinterpret_cast<Factory>(GetProcAddress(client, "CreateInterface"));
+        if (!user || !pipe || !factory || !user() || !pipe()) return 0;
+        unavailable = true;
+        void* steam = factory("SteamClient020", nullptr);
+        if (!steam) return 0;
+        void* candidate = method<Generic>(steam, 12)(steam, user(), pipe(), "SteamInput006");
+        if (!candidate || !method<Init>(candidate, 0)(candidate, false)) return 0;
+        input = candidate;
+        unavailable = false;
+    }
+    const auto handle = method<Pad>(input, 38)(input, index);
+    return handle ? method<Type>(input, 37)(input, handle) : 0;
+}
+
+unsigned bucket(const void* texture)
+{
+    return ((reinterpret_cast<uintptr_t>(texture) >> 4) * 2654435761U) >> 19;
+}
+
+const Target* identify(const void* data, UINT bytes)
+{
+    auto it = std::lower_bound(std::begin(targets), std::end(targets), bytes,
+        [](const Target& t, UINT n) { return t.size < n; });
+    if (it == std::end(targets) || it->size != bytes || !shaProvider) return nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    if (BCryptCreateHash(shaProvider, &hash, nullptr, 0, nullptr, 0, 0) < 0) return nullptr;
+    BYTE digest[32];
+    const bool ok = BCryptHashData(hash, static_cast<BYTE*>(const_cast<void*>(data)), bytes, 0) >= 0 &&
+                    BCryptFinishHash(hash, digest, sizeof digest, 0) >= 0;
+    BCryptDestroyHash(hash);
+    if (ok) {
+        for (; it != std::end(targets) && it->size == bytes; ++it)
+            if (!std::memcmp(it->digest, digest, sizeof digest)) return it;
+    }
+    return nullptr;
+}
+
+template<class T> struct Com {
+    T* p = nullptr;
+    ~Com() { if (p) p->Release(); }
+    T* operator->() const { return p; }
+};
+
+// Cache decoded pixels only. Never retain the game's device or a default-pool
+// surface across a display reset.
+struct Atlas {
+    std::unique_ptr<BYTE[]> pixels;
+    UINT width = 0, height = 0;
+    explicit Atlas(IDirect3DDevice9* device)
+    {
+        Com<IDirect3DTexture9> png;
+        if (FAILED(load(device, atlasPng, sizeof atlasPng, UINT(-2), UINT(-2), 1, 0,
+                        D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, 1, 1, 0, nullptr, nullptr, &png.p))) return;
+        D3DSURFACE_DESC desc{};
+        if (!png.p || FAILED(png->GetLevelDesc(0, &desc)) || desc.Width != 2048 ||
+            desc.Height > 2048 || desc.Format != D3DFMT_A8R8G8B8) return;
+        width = desc.Width;
+        height = desc.Height;
+        D3DLOCKED_RECT lock{};
+        if (FAILED(png->LockRect(0, &lock, nullptr, D3DLOCK_READONLY))) return;
+        pixels.reset(new(std::nothrow) BYTE[width * height * 4]);
+        if (pixels) for (unsigned y = 0; y < height; ++y)
+            std::memcpy(pixels.get() + y * width * 4, static_cast<BYTE*>(lock.pBits) + y * lock.Pitch, width * 4);
+        png->UnlockRect(0);
+    }
+};
+
+bool compose(IDirect3DTexture9* source, const Target& target)
+{
+    Com<IDirect3DDevice9> device;
+    if (!copySurface || !filterTexture || FAILED(source->GetDevice(&device.p))) return false;
+    static const Atlas atlas(device.p);
+    if (!atlas.pixels) return false;
+    Com<IDirect3DTexture9> variant;
+    UINT levels = source->GetLevelCount();
+    if (FAILED(device->CreateTexture(target.width, target.height, levels, 0, D3DFMT_A8R8G8B8,
+                                     D3DPOOL_MANAGED, &variant.p, nullptr))) return false;
+    Com<IDirect3DSurface9> src, dst;
+    if (FAILED(source->GetSurfaceLevel(0, &src.p)) || FAILED(variant->GetSurfaceLevel(0, &dst.p)) ||
+        FAILED(copySurface(dst.p, nullptr, nullptr, src.p, nullptr, nullptr, 1, 0))) return false;
+    D3DLOCKED_RECT lock{};
+    if (FAILED(variant->LockRect(0, &lock, nullptr, 0))) return false;
+    auto* base = static_cast<BYTE*>(lock.pBits);
+    for (unsigned i = target.first; i < target.first + target.count; ++i) {
+        const auto& c = cells[i];
+        if (c.right > target.width || c.bottom > target.height || c.x+c.width > c.right ||
+            c.y+c.height > c.bottom || c.srcX+c.width > atlas.width || c.srcY+c.height > atlas.height) {
+            variant->UnlockRect(0);
+            return false;
+        }
+        if (target.width == 1920 && (target.height == 2160 || target.height == 4320)) {
+            // The printed manual sits on language-specific paper. Only
+            // replace the masked area containing the old and new diagrams.
+            for (unsigned y = 0; y < c.height; ++y) {
+                const auto* tile = atlas.pixels.get() + ((c.srcY+y)*atlas.width+c.srcX)*4;
+                auto* row = base + (y+c.y)*lock.Pitch + c.x*4;
+                for (unsigned x = 0; x < c.width; ++x)
+                    if (tile[x*4+3]) std::memcpy(row+x*4, tile+x*4, 4);
+            }
+            continue;
+        }
+        for (int y = c.top; y < c.bottom; ++y)
+            std::memset(base + y*lock.Pitch + c.left*4, 0, (c.right-c.left)*4);
+        for (int y = 0; y < c.height; ++y)
+            std::memcpy(base + (y+c.y)*lock.Pitch + c.x*4,
+                atlas.pixels.get() + ((c.srcY+y)*atlas.width+c.srcX)*4, c.width*4);
+    }
+    if (FAILED(variant->UnlockRect(0))) return false;
+    if (levels > 1 && FAILED(filterTexture(variant.p, nullptr, 0, 5))) return false;
+    // D3DSPD_IUNKNOWN makes the lifetime of the alternate follow the owner.
+    return SUCCEEDED(source->SetPrivateData(variantKey, variant.p, sizeof(IUnknown*), D3DSPD_IUNKNOWN));
+}
+} // namespace
+
+void initPrompts(BYTE* image, const wchar_t* ini)
+{
+    game = image;
+    promptStateAddress = reinterpret_cast<uintptr_t>(&field<void*>(0x10ecb2c));
+    load = field<Load>(0x1710d18);
+    HMODULE d3dx = GetModuleHandleW(L"d3dx9_43.dll");
+    if (d3dx) {
+        copySurface = reinterpret_cast<Copy>(GetProcAddress(d3dx, "D3DXLoadSurfaceFromSurface"));
+        filterTexture = reinterpret_cast<Filter>(GetProcAddress(d3dx, "D3DXFilterTexture"));
+    }
+    wchar_t value[32];
+    GetPrivateProfileStringW(L"CONTROLLER", L"PromptStyle", L"auto", value, std::size(value), ini);
+    mode = !_wcsicmp(value, L"playstation") ? Mode::PlayStation :
+           !_wcsicmp(value, L"original") ? Mode::Original : Mode::Auto;
+    if (mode != Mode::Original && BCryptOpenAlgorithmProvider(&shaProvider, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
+        mode = Mode::Original;
+    if (GetPrivateProfileIntW(L"CONTROLLER", L"PromptTrace", 0, ini) &&
+        std::wcslen(ini) + 12 < std::size(tracePath)) {
+        std::wcscpy(tracePath, ini);
+        std::wcscat(tracePath, L".prompts.log");
+        tracing = true;
+    }
+}
+
+extern "C" void __cdecl promptDirectPad()
+{
+    field<volatile DWORD>(0xc06f44) = 3; // replay the original device selection
+    lastPadPS.store(usePS(mode, 3, &field<char>(0xc66c38), 0));
+}
+
+void selectSlot(unsigned index, unsigned type)
+{
+    lastPadPS.store(usePS(mode, 2, nullptr, type));
+    if (padType.exchange(type) != type) trace("steam-slot/type", index, type);
+}
+
+extern "C" void __cdecl promptSlot(unsigned offset)
+{
+    if (offset >= 4 * 0x58 || offset % 0x58) return;
+    const unsigned index = offset / 0x58;
+    selectSlot(index, mode == Mode::Auto ? steamPad(index) : 0);
+}
+
+bool psActive()
+{
+    unsigned input = field<volatile DWORD>(0xc06f44);
+    return usePS(mode, input, &field<char>(0xc66c38), padType.load());
+}
+
+extern "C" HRESULT WINAPI promptLoad(IDirect3DDevice9* device, const void* data, UINT size, UINT w,
+    UINT h, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool, DWORD filter,
+    DWORD mipFilter, D3DCOLOR key, void* info, PALETTEENTRY* palette, IDirect3DTexture9** result)
+{
+    HRESULT hr = load(device, data, size, w, h, levels, usage, format, pool, filter, mipFilter, key, info, palette, result);
+    if (FAILED(hr) || mode == Mode::Original || !data || !result || !*result) return hr;
+    const Target* target = identify(data, size);
+    if (!target) return hr;
+    D3DSURFACE_DESC desc{};
+    DWORD index = static_cast<DWORD>(target - targets);
+    if (SUCCEEDED((*result)->GetLevelDesc(0, &desc)) && desc.Width == target->width &&
+        desc.Height == target->height) {
+        // Prepare while the game is loading the resource, before any input switch.
+        if (!compose(*result, *target)) {
+            trace("fallback-index/bytes", index, size);
+            return hr;
+        }
+        seen[bucket(*result)].store(true);
+        trace("texture-index/bytes", index, size);
+    }
+    return hr;
+}
+
+extern "C" IDirect3DBaseTexture9* __cdecl promptSelect(IDirect3DBaseTexture9* texture)
+{
+    if (!texture || !seen[bucket(texture)].load() || !psActive()) return texture;
+    IDirect3DTexture9* alternate = nullptr;
+    DWORD size = sizeof alternate;
+    if (FAILED(texture->GetPrivateData(variantKey, &alternate, &size)) || !alternate) return texture;
+    alternate->Release(); // GetPrivateData added a reference. The owner still holds its own.
+    return alternate;
+}
+
+// A mouse hover changes the key legends but does not rename the last pad.
+// A null result delegates both stock strings to the original language table.
+const char* psControllerText(unsigned language, bool hint)
+{
+    if (!lastPadPS.load()) return nullptr;
+    struct Label { const char* row; const char* help; };
+    constexpr Label english{"PLAYSTATION CONTROLLER", "Change the PlayStation controller button assignment."};
+    static constexpr Label labels[]{
+        {"PLAYSTATION コントローラー", "PlayStation コントローラーのボタン配置を変更します。"},
+        english, english,
+        {"PLAYSTATION-CONTROLLER", "Tastenbelegung des PlayStation-Controllers ändern."},
+        {"MANETTE PLAYSTATION", "Modifier les commandes de la manette PlayStation."},
+        {"MANDO PLAYSTATION", "Cambiar las asignaciones del mando PlayStation."},
+        {"PLAYSTATION 控制器", "變更 PlayStation 控制器的按鈕配置。"},
+        {"PLAYSTATION 手柄", "更改 PlayStation 手柄的按键配置。"},
+        {"CONTROLLER PLAYSTATION", "Modifica i comandi del controller PlayStation."}
+    };
+    const auto& label = language < std::size(labels) ? labels[language] : english;
+    return hint ? label.help : label.row;
+}
+
+const char* psControlHelp(unsigned language)
+{
+    constexpr const char* english = "Use the reload key or press Circle or Square, depending on the layout.";
+    static const char* const text[]{
+        "キーボードのリロードキー、または操作タイプに応じて丸か四角を押します。",
+        english, english,
+        "Nutze die Nachladetaste oder je nach Belegung Kreis oder Quadrat.",
+        "Utilisez la touche de recharge ou, selon la configuration, Rond ou Carré.",
+        "Usa la tecla de recarga o pulsa círculo o cuadrado según la configuración.",
+        "使用鍵盤的換彈鍵，或依配置按控制器的圓圈鍵或方塊鍵。",
+        "使用键盘的换弹键，或按配置按下手柄的圆圈键或方块键。",
+        "Usa il tasto di ricarica o premi Cerchio o Quadrato in base alla configurazione."
+    };
+    return language < std::size(text) ? text[language] : english;
+}

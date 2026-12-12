@@ -76,6 +76,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installer", type=Path)
     parser.add_argument("stock_exe", type=Path)
+    parser.add_argument("--previous", type=Path, help="Optional official v1.0.6 installer for upgrade tests")
     args = parser.parse_args()
     installer = args.installer.resolve()
     verify_documented_checksums()
@@ -114,6 +115,27 @@ def main():
                 assert f", locale {language}" in report, report
             if error:
                 assert f"Elpestis error: {catalogs[language][error]}" in report, report
+
+        if args.previous:
+            older = args.previous.resolve()
+            assert sha(older.read_bytes()) == "a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63"
+            for legacy in (False, True):
+                folder = scratch / ("Legacy" if legacy else "Upgrade")
+                (folder / "BIO4").mkdir(parents=True)
+                target = folder / "Bin32"
+                target.mkdir()
+                (target / "bio4.exe").write_bytes(stock)
+                (target / "dinput8.ini").write_bytes(saved_settings)
+                run(older, folder, "en", "install", scratch / f"previous-{legacy}.log")
+                verify_state(target, PATCHED_SHA, "01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd")
+                if legacy:
+                    (target / ".elpestis").rename(folder / "missing-backup")
+                exercise("install", "es", directory=folder, result="Installed")
+                verify_state(target, PATCHED_SHA, RELEASE_LOADER_SHA)
+                exercise("uninstall", "es", directory=folder, result="Removed")
+                verify_state(target, ORIGINAL_SHA, None)
+                assert (target / "dinput8.ini").read_bytes() == saved_settings
+            print("v1.0.6 upgrades passed with and without a restore point", flush=True)
 
         exercise("verify", result="Stock")
         assert not patch_dir.exists(), "Verification should not create a backup."

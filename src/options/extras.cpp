@@ -1,6 +1,9 @@
 #include "extras.h"
 #include "language-options.h"
 #include "native-options.h"
+#ifdef ELP_PS_PROMPTS
+#include "ps-prompts.h"
+#endif
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -158,6 +161,14 @@ struct Hook {
     unsigned absoluteOperand = 0;
 };
 const Hook hooks[] = {
+#ifdef ELP_PS_PROMPTS
+    {0x9eeedc, 6, {0xff, 0x25, 0x18, 0x0d, 0x71, 0x01}, shimPromptLoad, 0xe9, 2},
+    {0x93c2c4, 5, {0xa1, 0x2c, 0xcb, 0x0e, 0x01}, shimPromptBind, 0xe8, 1},
+    {0x92e4c1, 8, {0x3b, 0x74, 0xb8, 0x0c, 0x8d, 0x5c, 0xb8, 0x0c}, shimPromptState, 0xe8},
+    {0x74f992, 5, {0xe8, 0xde, 0x41, 0xcb, 0xff}, shimControllerName, 0xe8},
+    {0x9644b3, 10, {0xc7, 0x05, 0x44, 0x6f, 0xc0, 0x00, 3, 0, 0, 0}, shimDirectPad, 0xe8, 2},
+    {0x9645f5, 5, {0x8b, 0x4d, 0xfc, 0x33, 0xcd}, shimPromptInput, 0xe8},
+#endif
     {0x62a60d, 5, {0xe8, 0x37, 0xd0, 0xdd, 0xff}, shimPickup, 0xe8},
     {0x632b69, 5, {0xe8, 0xb2, 0xfa, 0xff, 0xff}, shimFilter, 0xe8},
     {0x937243, 6, {0x8b, 0x15, 0x1c, 0xd6, 0x0e, 0x01}, shimSharp, 0xe8, 2},
@@ -315,9 +326,24 @@ extern "C" void nativeControlRows()
     function<void (__thiscall*)(BYTE*)>(0x40c80b)(menu);
 }
 
+#ifdef ELP_PS_PROMPTS
+extern "C" const char* nativeControllerName()
+{
+    return psControllerText(language(), false);
+}
+#endif
+
 extern "C" const char* nativeControlHint(BYTE* strings, unsigned row, const char* nativeKey)
 {
     const auto& text = nativeOptionLabels(language());
+#ifdef ELP_PS_PROMPTS
+    if (row == 2) {
+        if (const char* label = psControllerText(language(), true))
+            return label;
+    }
+    if (row == stockControlRows + 2 && psActive())
+        return psControlHelp(language());
+#endif
     if (row >= stockControlRows && row - stockControlRows < std::size(text.controls))
         return text.controlHints[row - stockControlRows];
     const char* hint = function<const char* (__thiscall*)(BYTE*, const char*)>(0x403b75)(strings, nativeKey);
@@ -568,6 +594,9 @@ bool installExtras(BYTE* image, const wchar_t* ini, HANDLE status)
     initVolumeOptions(image, iniPath);
     initNativeOptions(image, iniPath);
     initLanguageOptions(image, iniPath);
+#ifdef ELP_PS_PROMPTS
+    initPrompts(image, iniPath);
+#endif
     InterlockedExchange(&extrasMask, mask);
 
     size_t writable = 0;
@@ -598,6 +627,9 @@ bool installExtras(BYTE* image, const wchar_t* ini, HANDLE status)
         writeLog(status, extrasSettings[i].name);
         writeLog(status, "\r\n");
     }
+#ifdef ELP_PS_PROMPTS
+    writeLog(status, "PlayStation prompt support installed.\r\n");
+#endif
     writeLog(status, "Native Options > Extras, Sound and Languages installed.\r\n");
     return true;
 }

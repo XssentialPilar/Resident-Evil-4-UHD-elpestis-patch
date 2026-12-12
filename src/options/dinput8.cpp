@@ -70,7 +70,7 @@ BOOL CALLBACK initialize(PINIT_ONCE, PVOID, PVOID*)
     std::wcscpy(name + 1, L"dinput8.ini");
     if (isSupportedNativeImage(image)) {
         if (status != INVALID_HANDLE_VALUE) {
-            constexpr char header[] = "Elpestis Patch v1.0.6\r\n";
+            constexpr char header[] = "Elpestis Patch v1.0.7\r\n";
             DWORD written;
             WriteFile(status, header, sizeof(header) - 1, &written, nullptr);
         }

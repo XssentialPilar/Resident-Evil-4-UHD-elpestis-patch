@@ -2,7 +2,7 @@
 
 *Spes in Peste* · A community patch by Diego Porro for **Resident Evil 4 (2005)**, Steam UHD edition.
 
-[**Download v1.0.6 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/Elpestis-Patch-v1.0.6-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.6) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
+[**Download v1.0.7 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/Elpestis-Patch-v1.0.7-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.7) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
 
 **Elpestis automatically adapts the camera and interface to any aspect ratio the game can render.** It preserves the original 16:9 view without cropping, stretching, or squashing the image. The patch reads the active resolution and adjusts the layout for you, so there's no aspect ratio preset to select or HUD scale to configure.
 
@@ -10,11 +10,13 @@
 
 *The village trail at 1920 × 1200 (16:10). The camera shows more above and below the original frame while Leon's health meter stays round and anchored to the lower-right corner.*
 
-Elpestis also models how sound travels through the environment and adds settings to the game's own **Options** menu. Version 1.0.6 addresses slow motion during rapid frame-rate changes, stalled animation blends, and freezes when returning from menus.
+Elpestis also models how sound travels through the environment and adds settings to the game's own **Options** menu. Version 1.0.7 adds **automatic PlayStation prompts**. Use a recognized PlayStation controller to switch the button symbols, controller diagrams and Controls menu text. Move an Xbox controller to restore the original Xbox 360 labels. Keyboard and mouse prompts follow their own inputs.
+
+The installer includes the artwork. No separate texture download is required. See [controller compatibility and manual overrides](docs/PLAYSTATION.md) if an adapter hides your controller's identity.
 
 ## Install or upgrade
 
-1. Close the game and run [Elpestis-Patch-v1.0.6-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/Elpestis-Patch-v1.0.6-Windows.exe).
+1. Close the game and run [Elpestis-Patch-v1.0.7-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.7/Elpestis-Patch-v1.0.7-Windows.exe).
 2. Choose your language and select the Steam folder containing `BIO4`. To find it, open **Steam → Library → Resident Evil 4 (2005) → Manage → Browse local files**.
 3. Choose **Install or repair the patch**. You can install over an earlier version.
 4. Start the game from Steam and open **Options**.

@@ -378,3 +378,74 @@ _shimDisplayReset:
     .globl _shimMoveWindow
 _shimMoveWindow:
     jmp "_optionMoveWindow@24"
+
+#ifdef ELP_PS_PROMPTS
+    # Keep the stock thiscall lookup and its single stack argument intact
+    # when the active controller requires the localized Xbox 360 name.
+    .globl _shimControllerName
+_shimControllerName:
+    pushl %ecx
+    call _nativeControllerName
+    popl %ecx
+    testl %eax, %eax
+    jz .LstockController
+    ret $4
+.LstockController:
+    jmp *_extrasFindString
+
+    .globl _shimDirectPad
+_shimDirectPad:
+    pushfl
+    pushal
+    call _promptDirectPad
+    popal
+    popfl
+    ret
+
+    .globl _shimPromptLoad
+_shimPromptLoad:
+    jmp "_promptLoad@60"
+
+    # Only the active texture changes, before both of GX's binding caches.
+    .globl _shimPromptBind
+_shimPromptBind:
+    pushl %ecx
+    pushl %edx
+    pushl %edi
+    call _promptSelect
+    addl $4, %esp
+    movl %eax, %edi
+    popl %edx
+    popl %ecx
+    movl _promptStateAddress, %eax
+    movl (%eax), %eax
+    ret
+
+    .globl _shimPromptState
+_shimPromptState:
+    pushl %eax
+    pushl %ecx
+    pushl %edx
+    pushl %esi
+    call _promptSelect
+    addl $4, %esp
+    movl %eax, %esi
+    popl %edx
+    popl %ecx
+    popl %eax
+    cmpl 12(%eax,%edi,4), %esi
+    leal 12(%eax,%edi,4), %ebx
+    ret
+
+    # ECX still contains the active slot times the 0x58-byte state stride.
+    .globl _shimPromptInput
+_shimPromptInput:
+    pushal
+    pushl %ecx
+    call _promptSlot
+    addl $4, %esp
+    popal
+    movl -4(%ebp), %ecx
+    xorl %ebp, %ecx
+    ret
+#endif

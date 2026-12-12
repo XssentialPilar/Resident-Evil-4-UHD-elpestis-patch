@@ -1,40 +1,33 @@
-# Elpestis Patch v1.0.6
+# Elpestis Patch v1.0.7
 
-Gameplay timing and animation fixes for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
+**Automatic PlayStation prompts for Resident Evil 4 UHD** · Steam edition (2014), app ID 254700
 
-## Download and install
+## Install or upgrade
 
-1. Close the game.
-2. Run **Elpestis-Patch-v1.0.6-Windows.exe** and select the installer language.
-3. Select the Steam game folder and choose **Install or repair the patch**.
-4. Launch Resident Evil 4 from Steam after setup completes.
+1. Close the game and run **Elpestis-Patch-v1.0.7-Windows.exe**.
+2. Choose your language and select the Steam game folder containing `BIO4`.
+3. Choose **Install or repair the patch**. Existing installations can update directly.
+4. Launch the game from Steam. Use a supported controller to switch the prompts.
 
-## Timing and animation
+The offline installer includes all the required controller artwork and supports 12 languages. Setup targets Windows 7 and later. The game and Steam have their own system requirements. Setup replaces `Bin32/bio4.exe` and `Bin32/dinput8.dll`. Check compatibility with other mods that use those files. Saves, settings and the original game data folder stay in place.
 
-- Ordinary gameplay now tracks elapsed time through rapid changes in frame rate. Frames of up to 100 ms advance the simulation by their measured duration. Longer stalls can recover over subsequent frames when there is enough time within the 100 ms limit.
-- Simultaneous animation blends preserve fractional progress when their motion instances map to the same timing slot.
-- Menu countdowns and input repeats use their own clock. Room entry events retain the previous transition timing. Pauses and room changes clear pending recovery.
+## What's new
 
-In a synthetic 20-second test alternating one 85 ms frame with three 5 ms frames, v1.0.5 advanced 12.182 seconds. This build advanced 20.000 seconds. [See the test conditions and limits](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/v1.0.6/docs/FEATURES.md#frame-time-results).
+- Recognized PlayStation input selects PS4-style symbols for gameplay, menus, inventory, map, rankings and illustrated tutorials. All three control layouts have matching diagrams.
+- **Options → Controls** updates the controller name and help text in all eight game languages. Xbox input restores the game's original Xbox 360 text. Keyboard and mouse input restores the appropriate key legends.
+- The companion prepares the alternate textures as resources load. Switching devices requires no menu restart or polling delay.
+- Setup recognizes the v1.0.6 companion during upgrades, including installations missing their previous restore point. Run setup again to verify, repair or remove the patch.
 
-## Other fixes since v1.0.3
+## Controller compatibility
 
-- Positional voices fade more gradually behind obstacles. Quiet sources retain enough level to survive rounding in the effects mixer.
-- Stereo ambience keeps a diffuse background level while the directional component follows openings. Changes in cover and brief gaps in geometry measurements fade smoothly.
-- The audio engine retries rejected ambience updates and recalculates routing after a speaker layout change.
-- Gameplay resumes when a menu releases its hold, even if the frame rate changed while it was open. The scheduler tracks each hold independently so nested menus and save dialogs release it at the correct time.
-- Supports upgrading older Elpestis installations with or without a restore point. Setup continues to operate offline in 12 languages.
+DirectInput uses the Sony product ID. XInput uses the active slot reported by Steam Input. A virtual Xbox device can hide the connected PlayStation model. In that case, set `PromptStyle=playstation` under `[CONTROLLER]` in `Bin32/dinput8.ini` and restart the game. This forces PlayStation artwork for all gamepads. Use `auto` to restore automatic selection.
 
-## Requirements
+The automated tests covered 220 original Direct3D 9 textures and 40,000 simulated PlayStation-to-Xbox changes. Physical controller switching and end-to-end latency remain unverified.
 
-Use the 2014 Steam edition and select its game folder. The installer targets Windows 7 and later. Steam and the game retain their own operating-system and runtime requirements.
-
-Setup replaces `Bin32/bio4.exe` and `Bin32/dinput8.dll`. Check compatibility if another mod uses either file. Your saved games and settings stay in place. Run setup again to verify, repair, or remove the patch.
-
-**Installer SHA-256**
+## Installer SHA-256
 
 ```text
-a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63
+9ede1c4291329ccf68e953d4c86f3dd87198199d965cf2588c6ad498323a3005  Elpestis-Patch-v1.0.7-Windows.exe
 ```
 
-[Settings guide](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/v1.0.6/docs/FEATURES.md) · [Build and test](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/v1.0.6/docs/BUILD.md) · [Changes since v1.0.3](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/compare/v1.0.3...v1.0.6)
+[Controller guide](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/v1.0.7/docs/PLAYSTATION.md) · [Settings](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/v1.0.7/docs/FEATURES.md) · [Build and tests](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/blob/v1.0.7/docs/BUILD.md) · [Changes since v1.0.6](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/compare/v1.0.6...v1.0.7)
