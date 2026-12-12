@@ -4,9 +4,13 @@
 
 [**Download v1.0.6 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/Elpestis-Patch-v1.0.6-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.6) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.6/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
 
+**Elpestis automatically adapts the camera and interface to any aspect ratio the game can render.** It preserves the original 16:9 view without cropping, stretching, or squashing the image. The patch reads the active resolution and adjusts the layout for you, so there's no aspect ratio preset to select or HUD scale to configure.
+
 ![Leon facing two crows on the village trail, with the HUD at the lower right in Elpestis Patch v1.0.6](docs/media/village-trail.png)
 
-Elpestis adjusts the camera and HUD to your display, models how sound travels through the environment, and adds settings to the game's own **Options** menu. Version 1.0.6 addresses slow motion during rapid frame-rate changes, stalled animation blends, and freezes when returning from menus.
+*The village trail at 1920 × 1200 (16:10). The camera shows more above and below the original frame while Leon's health meter stays round and anchored to the lower-right corner.*
+
+Elpestis also models how sound travels through the environment and adds settings to the game's own **Options** menu. Version 1.0.6 addresses slow motion during rapid frame-rate changes, stalled animation blends, and freezes when returning from menus.
 
 ## Install or upgrade
 
@@ -17,17 +21,33 @@ Elpestis adjusts the camera and HUD to your display, models how sound travels th
 
 **Compatibility.** Use the 2014 Steam port, app ID `254700`. Setup replaces `Bin32/bio4.exe` and `Bin32/dinput8.dll`. Other mods that replace either file need a compatible build. Setup preserves saves, game data, and `dinput8.ini`.
 
-## In the game
+## How the picture fits your monitor
+
+For automatic desktop resolution, open **Options → Video Settings → Display Mode** and choose **Borderless**. The game fills the active monitor at its current desktop resolution. In **Full Screen** or **Windowed** mode, you can choose a resolution yourself. Whenever the game applies a new resolution, Elpestis recalculates the camera and interface from the actual width and height.
+
+| Screen shape | What you see during gameplay |
+| --- | --- |
+| 16:9, such as 1920 × 1080 | The original camera framing and interface proportions. |
+| Taller than 16:9, including 16:10, 4:3, and 5:4 | The full horizontal view, with more of the scene visible above and below. |
+| Wider than 16:9, including ultrawide and 32:9 | The full vertical view, with more of the scene visible to the left and right. |
+
+- **HUD and prompts.** Health and ammunition stay together in the lower-right corner. Interaction buttons and their labels stay aligned near the bottom of the screen.
+- **Menus and inventory.** Text, icons, and menu artwork keep their proportions. The pointer and clickable areas follow the same layout. Where a menu background needs extra space, the patch extends its edges.
+- **Cutscenes.** Elpestis adjusts the camera and removes fixed black bars in real-time cutscenes. Prerendered videos retain their recorded framing and may still show bars.
+- **Refresh rate.** Full-screen mode selection prioritizes the requested resolution, then the supported refresh rate closest to the desktop setting. You can switch **VSync** on or off directly below **Display Mode**.
+
+The [display tests](tests/aspect.cpp) cover ten distinct resolutions, including 5120 × 1440, portrait 720 × 1280, and a custom 1173 × 851 window.
+
+## Gameplay and settings
 
 | Area | What changes |
 | --- | --- |
-| Display | Camera, HUD, prompts, and in-engine scenes adapt to the aspect ratio. Choose full screen, borderless, or windowed mode and set VSync. |
-| Timing | Gameplay tracks variable frame times. Door events use the game's original timing, and input repeat stays independent of simulation recovery. |
+| Timing | Gameplay follows elapsed time as frame rates fluctuate. Door transitions retain their original timing. Pauses and inventory changes clear pending time so gameplay resumes without a catch-up burst. |
 | Spatial audio | Walls attenuate voices. Openings affect how outdoor sound reaches the listener. Reflections vary with the surrounding space. |
-| Sound | Adjust master, music, effects, and cutscene levels or switch on Dynamic Volume for an automatic mix. |
-| Controls | Set controller sensitivity, toggle sprint, enable reload without aiming, and flip inventory items with the keyboard. |
-| Languages | Choose from eight in-game languages and control subtitles separately. |
-| Extras | Adjust image processing, water, item previews, startup, controller behavior, and two optional sound effects. |
+| Sound | Adjust master, music, effects, and cutscene levels. **Dynamic Volume** hides the four manual controls, keeps your saved levels, and gently lowers music and effects during dialogue. |
+| Controls | Set controller aiming sensitivity from 50% to 400%, toggle sprint, enable reload without aiming, and flip inventory items with the keyboard. |
+| Languages | Switch between eight in-game languages during the same session and control subtitles separately. Both preferences are saved in `Bin32/dinput8.ini`. |
+| Extras | Adjust sharpness, orange tint, film grain, water, and pickup transparency. Skip startup logos, shorten the exit fade, remove the extra stick dead zone, restore the GameCube knife sound, or quiet Ashley's armor. |
 
 | Interaction prompt at a typewriter | Exterior opening in a village house |
 | :---: | :---: |
