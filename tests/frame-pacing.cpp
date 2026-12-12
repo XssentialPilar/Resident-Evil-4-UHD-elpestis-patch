@@ -153,6 +153,47 @@ static void reset(unsigned mode) {
 
 static constexpr auto eps = 2e-9;
 
+static void verify_task_resume() {
+    const auto suspend = reinterpret_cast<void (*)(unsigned)>(at(0x6c56f0));
+    const auto signal = reinterpret_cast<void (*)(unsigned)>(at(0x6c5730));
+    constexpr uint32_t tasks = 0xc67d40;
+    for (const auto openingStep : {1.f, .5f, .085f, .019f}) {
+        for (const auto closingStep : {1.f, .5f, .060f, .010f}) {
+            put(tasks + 4, uint8_t{2});
+            put(tasks + 8, 0.f);
+            put(tasks + 0xc, .25f);
+            put(game + 0x70, openingStep);
+            suspend(0);
+            put(game + 0x70, closingStep);
+            signal(0);
+            if (*static_cast<uint8_t*>(at(tasks + 4)) != 2 ||
+                *static_cast<float*>(at(tasks + 8)) != 0.f)
+                throw std::runtime_error("Menu close left the gameplay task suspended after an FPS change");
+            if (*static_cast<float*>(at(tasks + 0xc)) != .25f)
+                throw std::runtime_error("Menu close changed the task's sleep timer");
+        }
+    }
+
+    constexpr uint32_t other = tasks + 0x348;
+    put(other + 4, uint8_t{2});
+    put(game + 0x70, .9f);
+    suspend(1);
+    put(game + 0x70, .03f);
+    suspend(1);
+    put(game + 0x70, 1.f);
+    signal(1);
+    if (*static_cast<uint8_t*>(at(other + 4)) != 130 ||
+        *static_cast<float*>(at(other + 8)) != 1.f ||
+        *static_cast<uint8_t*>(at(tasks + 4)) != 2)
+        throw std::runtime_error("A task signal released a nested hold or affected another task");
+    put(game + 0x70, .004f);
+    signal(1);
+    signal(1);
+    if (*static_cast<uint8_t*>(at(other + 4)) != 2 ||
+        *static_cast<float*>(at(other + 8)) != 0.f)
+        throw std::runtime_error("Nested task suspension did not balance");
+}
+
 static void verify_room_transition() {
     constexpr auto fastFrame = 1.0 / 565;
     constexpr auto tick60 = 1.0 / 60;
@@ -334,6 +375,17 @@ int wmain(int argc, wchar_t** argv) {
     read_code(file, 0x5ce84c, 6);
     read_code(file, 0x5ce889, 5);
     read_code(file, 0x6c02e1, 0x413);
+    read_code(file, 0x6c56f0, 0x83);
+    read_code(file, 0x40e1e7, 5);
+    read_code(file, 0x428820, 0x57);
+    // Apply the relocations for the scheduler routines in this test mapping.
+    for (const auto& [operand, target] : std::array{
+             std::pair{0x6c56f8u, 0xc06f3cu}, std::pair{0x6c5707u, 0xc67d48u},
+             std::pair{0x6c570du, 0xc67d48u}, std::pair{0x6c5713u, 0xc67d44u},
+             std::pair{0x6c5741u, 0xc67d48u}, std::pair{0x6c5749u, 0xc67d48u},
+             std::pair{0x6c5755u, 0xc06f3cu}, std::pair{0x6c576bu, 0xc67d44u},
+             std::pair{0x428828u, 0xc06f3cu}})
+        put(operand, reinterpret_cast<uintptr_t>(at(target)));
     put(0x5ce852, uint8_t{0xc3});
     put(0x5ce88e, uint8_t{0xc3});
     put(0x6c06f4, uint8_t{0xc3});
@@ -343,6 +395,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!VirtualProtect(at(0x401000), 0x680000, PAGE_EXECUTE_READ, &protection)) return 3;
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
     try {
+        verify_task_resume();
         verify_room_transition();
         unsigned tested = 0;
         for (const unsigned mode : {0u, 30u, 60u}) {
@@ -377,7 +430,7 @@ int wmain(int argc, wchar_t** argv) {
             throw std::runtime_error("Inventory inherited gameplay time");
 
         verify_objects();
-        std::printf("Room transition timing, %u frame profiles, 15 input/countdown combinations, "
+        std::printf("Task resume, room transition timing, %u frame profiles, 15 input/countdown combinations, "
                     "suspension, inventory, treasure fall and chest pose passed.\n", tested);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

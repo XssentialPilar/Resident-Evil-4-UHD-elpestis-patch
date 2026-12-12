@@ -1,4 +1,4 @@
-"""Preserve the authored simulation cadence during room transitions."""
+"""Preserve transition timing and balance the task scheduler's suspend calls."""
 
 import struct
 
@@ -31,6 +31,17 @@ def apply(baseline, stub):
     replace(CAVE, b"\xcc" * len(code), code)
     replace(0x654A5F, bytes.fromhex("e9 2b 21 0f 00"), jump(0x654A5F, CAVE + pace))
     replace(0x7497D4, bytes.fromhex("e9 fc b2 f0 ff"), jump(0x7497D4, CAVE + commit))
+
+    # Each suspend owns one hold until its matching signal. Frame duration
+    # can change between the two calls, even on the same menu transition.
+    replace(0x6C5702, bytes.fromhex("d9 41 70"), bytes.fromhex("d9 e8 90"))
+    # Subtract one and wake only when the count reaches zero. Mask off the
+    # sign bit so either representation of floating-point zero wakes the task.
+    replace(
+        0x6C5759,
+        bytes.fromhex("d8 60 70 6a 00 d9 19 e8 82 8a d4 ff 84 c0 74 07"),
+        bytes.fromhex("d9 e8 de e9 d9 19 8b 01 a9 ff ff ff 7f 75 08 90"),
+    )
 
     pe, = struct.unpack_from("<I", image, 0x3C)
     struct.pack_into("<I", image, pe + 24 + 64, checksum(image)[1])

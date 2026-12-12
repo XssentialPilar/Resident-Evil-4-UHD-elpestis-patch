@@ -1,19 +1,17 @@
-# Elpestis Patch v1.0.3
+# Elpestis Patch v1.0.4
 
-In-game language and subtitle settings for Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
+A fix for gameplay getting stuck after a menu closes in Resident Evil 4 UHD on Steam (2014 port, app ID 254700).
 
 ## Download and install
 
 1. Close the game.
-2. Run **Elpestis-Patch-v1.0.3-Windows.exe** and select the installer language.
+2. Run **Elpestis-Patch-v1.0.4-Windows.exe** and select the installer language.
 3. Select the Steam game folder and choose **Install or repair the patch**.
 4. Launch Resident Evil 4 from Steam after setup completes.
 
 ## Changes
 
-- Open **Options → Languages** to choose any of the eight installed game languages. Confirm to apply the selection during the current session. From the main menu this reloads the title screen.
-- Toggle the game's native subtitles independently of the selected language. Both preferences are stored in `Bin32/dinput8.ini`.
-- Fixes a high-frame-rate stall during room transitions, including the first village entrance.
+- Gameplay resumes when a menu releases its hold, even if the frame rate changed while it was open. The scheduler tracks each hold independently so nested menus and save dialogs release it at the correct time.
 - Supports upgrading older Elpestis installations with or without a restore point. Setup continues to operate offline in 12 languages.
 
 ## Requirements

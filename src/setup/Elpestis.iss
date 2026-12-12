@@ -1,5 +1,5 @@
 #define PatchName "Elpestis Patch"
-#define PatchVersion "1.0.3"
+#define PatchVersion "1.0.4"
 
 [Setup]
 AppId=ElpestisPatchRE4UHD
@@ -58,9 +58,11 @@ const
   OriginalSha = '{#OriginalSha}';
   PatchedSha = '{#PatchedSha}';
   LoaderSha = '{#LoaderSha}';
+  TransitionPatchedSha = '39a1335074b5d9dcec5ff65fa0735785fde29827bc6f258802852a1f292fb902';
   PreviousPatchedSha = '6edf61f5b52e910e01180d49096b07403c818000d23bf260effe5f4fa970216a';
   PreviousLoaderSha = '65eddb1fd5eb6505f46b191e012e068f1c6f0a34e3947d7d02d29e5c86e70bf1';
   TransitionLoaderSha = '051486cfdc30cf9cb1cb626fb9f370ced383adb3a92b011d2ada900ba341a068';
+  LanguageLoaderSha = '36684f10866d2eeb5f3553ea7cf55d1ff88a907f6d020acf74f8bfe726efc832';
   Missing = '-';
   InstallAction = 0;
   UninstallAction = 1;
@@ -370,9 +372,15 @@ begin
   end;
 end;
 
+function IsPatchGame(Sha: String): Boolean;
+begin
+  Result := (Sha = PatchedSha) or (Sha = TransitionPatchedSha) or (Sha = PreviousPatchedSha);
+end;
+
 function IsPatchLoader(Sha: String): Boolean;
 begin
-  Result := (Sha = LoaderSha) or (Sha = TransitionLoaderSha) or (Sha = PreviousLoaderSha);
+  Result := (Sha = LoaderSha) or (Sha = LanguageLoaderSha) or
+            (Sha = TransitionLoaderSha) or (Sha = PreviousLoaderSha);
 end;
 
 function InitialRestorePoint(Paths, Current: TFilePair; Store: String): TFilePair;
@@ -380,14 +388,14 @@ var
   Original, Patched: String;
 begin
   Result := Current;
-  if (Current.Game = PatchedSha) or (Current.Game = PreviousPatchedSha) then
+  if IsPatchGame(Current.Game) then
   begin
     if not StoredFileIsValid(Store, OriginalSha) then
     begin
       ExtractTemporaryFile('engine.restore');
       Original := ExpandConstant('{tmp}\bio4.original');
       Patched := Paths.Game;
-      if Current.Game = PreviousPatchedSha then
+      if Current.Game <> PatchedSha then
       begin
         Patched := ExpandConstant('{tmp}\bio4.payload');
         if not FileExists(Patched) then
@@ -506,7 +514,7 @@ begin
 
   HasRestorePoint := ReadRestorePoint(State, Store, Previous);
   if (Action = UninstallAction) and not HasRestorePoint and
-     (Current.Game <> PatchedSha) and (Current.Game <> PreviousPatchedSha) and
+     not IsPatchGame(Current.Game) and
      not IsPatchLoader(Current.Loader) then
   begin
     if FileExists(State) then
