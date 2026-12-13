@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <memory>
@@ -47,6 +48,7 @@ Mode parseMode(const wchar_t* text) {
 }
 std::atomic<bool> lastPadPS{false};
 std::atomic<bool> seen[8192]{};
+constexpr GUID diagramKey{0x261052b9,0x2201,0x4acd,{0xa6,0x63,0x50,0xe0,0x88,0x13,0x9b,0x32}};
 BCRYPT_ALG_HANDLE shaProvider;
 wchar_t tracePath[MAX_PATH];
 bool tracing;
@@ -161,7 +163,23 @@ struct Atlas {
     }
 };
 
-bool compose(IDirect3DTexture9* source, const Target& target)
+// Title and pause menus can bind a decoded copy without the pack header.
+// Check the face-button strip in BGRA order before changing a single cell.
+bool stockButtons(const D3DLOCKED_RECT& lock)
+{
+    constexpr BYTE rgb[][3] = {{118,155,43},{13,137,211},{228,51,12},{250,214,0}};
+    const BYTE* row = static_cast<const BYTE*>(lock.pBits) + 350 * lock.Pitch;
+    for (unsigned i = 0; i < 4; ++i)
+        for (int offset : {5,11,40}) {
+            const BYTE* pixel = row + (1032 + i*64 + offset)*4;
+            for (int k=0; k<3; ++k)
+                if (std::abs(int(pixel[2-k])-rgb[i][k]) > 28) return false;
+            if (pixel[3] < 200) return false;
+        }
+    return true;
+}
+
+bool compose(IDirect3DTexture9* source, const Target& target, bool checkStrip = false)
 {
     Com<IDirect3DDevice9> device;
     if (!copySurface || !filterTexture || FAILED(source->GetDevice(&device.p))) return false;
@@ -176,6 +194,10 @@ bool compose(IDirect3DTexture9* source, const Target& target)
         FAILED(copySurface(dst.p, nullptr, nullptr, src.p, nullptr, nullptr, 1, 0))) return false;
     D3DLOCKED_RECT lock{};
     if (FAILED(variant->LockRect(0, &lock, nullptr, 0))) return false;
+    if (checkStrip && !stockButtons(lock)) {
+        variant->UnlockRect(0);
+        return false;
+    }
     auto* base = static_cast<BYTE*>(lock.pBits);
     for (unsigned i = target.first; i < target.first + target.count; ++i) {
         const auto& c = cells[i];
@@ -204,7 +226,29 @@ bool compose(IDirect3DTexture9* source, const Target& target)
     if (FAILED(variant->UnlockRect(0))) return false;
     if (levels > 1 && FAILED(filterTexture(variant.p, nullptr, 0, 5))) return false;
     // D3DSPD_IUNKNOWN makes the lifetime of the alternate follow the owner.
-    return SUCCEEDED(source->SetPrivateData(variantKey, variant.p, sizeof(IUnknown*), D3DSPD_IUNKNOWN));
+    const bool diagram = target.width == 1280 && (target.height == 1635 || target.height == 1636);
+    return SUCCEEDED(source->SetPrivateData(diagram ? diagramKey : variantKey, variant.p, sizeof(IUnknown*), D3DSPD_IUNKNOWN));
+}
+// Only the menu font can use this fallback. Other packs still require exact hashes.
+bool menuFont(IDirect3DBaseTexture9* texture)
+{
+    if (texture->GetType() != D3DRTYPE_TEXTURE) return false;
+    auto* source = static_cast<IDirect3DTexture9*>(texture);
+    D3DSURFACE_DESC desc{};
+    if (FAILED(source->GetLevelDesc(0,&desc)) || desc.Width != 2048 || desc.Height != 768 ||
+        (desc.Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))) return false;
+    constexpr GUID checked{0x09ff2e52,0x0b11,0x4522,{0x87,0x30,0xb9,0xaf,0xf5,0x52,0xae,0x2c}};
+    DWORD marker=1, size=sizeof marker;
+    if (SUCCEEDED(source->GetPrivateData(checked,&marker,&size))) return false;
+    source->SetPrivateData(checked,&marker,sizeof marker,0);
+    for (const auto& t : targets) {
+        if (t.width != desc.Width || t.height != desc.Height || t.count != 8) continue;
+        const bool matched = compose(source,t,true);
+        trace("font-match/format",matched,desc.Format);
+        if (matched) seen[bucket(texture)].store(true);
+        return matched;
+    }
+    return false;
 }
 } // namespace
 
@@ -358,12 +402,61 @@ extern "C" HRESULT WINAPI promptLoad(IDirect3DDevice9* device, const void* data,
 
 extern "C" IDirect3DBaseTexture9* __cdecl promptSelect(IDirect3DBaseTexture9* texture)
 {
-    if (!texture || !seen[bucket(texture)].load() || !psActive()) return texture;
+    if (!texture || !lastPadPS.load()) return texture;
+    const bool active = psActive();
+    if (!seen[bucket(texture)].load() && (!active || !menuFont(texture))) return texture;
     IDirect3DTexture9* alternate = nullptr;
     DWORD size = sizeof alternate;
-    if (FAILED(texture->GetPrivateData(variantKey, &alternate, &size)) || !alternate) return texture;
+    if (!active || FAILED(texture->GetPrivateData(variantKey, &alternate, &size))) {
+        // The diagram belongs to the last pad even while navigating with the mouse.
+        size = sizeof alternate;
+        if (FAILED(texture->GetPrivateData(diagramKey, &alternate, &size))) {
+            if (!active || !menuFont(texture)) return texture;
+            size = sizeof alternate;
+            if (FAILED(texture->GetPrivateData(variantKey, &alternate, &size))) return texture;
+        }
+    }
+    if (!alternate) return texture;
+    if (tracing) {
+        static std::atomic<bool> reported[8192]{};
+        if (!reported[bucket(texture)].exchange(true)) {
+            D3DSURFACE_DESC desc{};
+            if (SUCCEEDED(alternate->GetLevelDesc(0,&desc))) trace("playstation-bound",desc.Width,desc.Height);
+        }
+    }
     alternate->Release(); // GetPrivateData added a reference. The owner still holds its own.
     return alternate;
+}
+
+extern "C" const char* __cdecl promptFooter(const char* stock)
+{
+    if (!stock) return stock;
+    const unsigned device = field<volatile DWORD>(0xc06f44);
+    if (tracing) {
+        static unsigned previous = ~0u;
+        unsigned state = (device << 1) | unsigned(lastPadPS.load());
+        if (previous != state) trace("footer-device/ps", device, state & 1);
+        previous = state;
+    }
+    if (device != 2 && device != 3) return stock;
+    static thread_local char text[256];
+    const size_t length = std::strlen(stock);
+    if (length >= sizeof text) return stock;
+    std::memcpy(text, stock, length + 1);
+    for (char* p = text; *p; ++p) {
+        if (*p != '^' || std::strncmp(p,"^9175",5) || !p[5] || !p[6] || p[7] != '^') continue;
+        // Localized Return and Escape keys share a fixed-width inline glyph syntax.
+        switch ((p[5]-'0')*10 + p[6]-'0') {
+        case 55: case 81: case 82: case 83: case 84:
+            std::memcpy(p,"^917543^",8);
+            break;
+        case 56: case 85:
+            std::memcpy(p,"^917545^",8);
+            break;
+        }
+        p += 7;
+    }
+    return text;
 }
 
 // A mouse hover changes the key legends but does not rename the last pad.

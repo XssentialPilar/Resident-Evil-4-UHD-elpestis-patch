@@ -86,6 +86,7 @@ def main():
     parser.add_argument("--previous", type=Path, help="Optional official v1.0.6 installer for upgrade tests")
     parser.add_argument("--original107", type=Path, help="First v1.0.7 installer for in-place upgrades")
     parser.add_argument("--refreshed107", type=Path, help="Updated v1.0.7 installer with SDL")
+    parser.add_argument("--stable108", type=Path, help="Official v1.0.8 installer for in-place upgrades")
     args = parser.parse_args()
     installer = args.installer.resolve()
     verify_documented_checksums()
@@ -126,6 +127,8 @@ def main():
                 assert f"Elpestis error: {catalogs[language][error]}" in report, report
 
         for previous, expected_setup, expected_loader in (
+            (args.stable108, "db22694003521320c68c21c013ce817eb1714e87245734d895eb1bfdf66c6691",
+             "cf185abeab16d03f142ca5bbc7699724ac4fab7f58bd989a1a779c583d34980e"),
             (args.previous, "a187f260bf5de2fe233d9ad0dcde7f4e5f6cdf82e0ae4c556c46ecfbc3ec9b63",
              "01cfe8f472e2812ee92a9cb77d46a312611d1c4748466712c977e80cc8f0e4bd"),
             (args.refreshed107, "ff05b05e2abbf9ef62ac45906d720f1fa52778e28e284359d974a1e3ddbd5bb2",

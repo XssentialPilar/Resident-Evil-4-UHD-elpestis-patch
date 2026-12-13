@@ -1,6 +1,6 @@
 # PlayStation controller support
 
-The v1.0.8 installer includes the Windows x86 PlayStation input module for RE4 UHD 1.1.0. Run Install or repair to update either v1.0.7 build. All three in-game layouts share the existing PlayStation artwork.
+The v1.0.9 installer includes the Windows x86 PlayStation input module for RE4 UHD 1.1.0. Choose **Install or repair the patch** to update from v1.0.8 or either v1.0.7 build. All three in-game layouts share the existing PlayStation artwork.
 
 ## Connecting a controller
 

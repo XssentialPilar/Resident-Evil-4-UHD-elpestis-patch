@@ -96,6 +96,16 @@ int main(int argc,char** argv)
         assert(!psActive() && !psControllerText(5,false));
     }
     std::puts("40000 PlayStation to Xbox cycles passed");
+    for (auto code : {"55","81","82","83","84"}) {
+        std::string legend = std::string("OK ^9175")+code+"^ EXIT ^917556^";
+        for (unsigned d : {0u,1u,2u,3u}) {
+            current = d;
+            auto text = promptFooter(legend.c_str());
+            assert(!std::strcmp(text,d<2 ? legend.c_str() : "OK ^917543^ EXIT ^917545^"));
+            assert(!std::strcmp(promptFooter("^917539^^917538^ ^917585^"),
+                   d<2 ? "^917539^^917538^ ^917585^" : "^917539^^917538^ ^917545^"));
+        }
+    }
     HWND window=CreateWindowW(L"STATIC",L"Elpestis test",WS_POPUP,0,0,64,64,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     assert(window);
     Com<IDirect3D9> d3d; d3d.p=Direct3DCreate9(D3D_SDK_VERSION);
@@ -107,7 +117,18 @@ int main(int argc,char** argv)
         std::printf("D3D9 device %d: %lx\n",type,hr); if(SUCCEEDED(hr)) break;
     }
     if (!device.p) return 4;
-    unsigned tested=0;
+    {
+        Com<IDirect3DTexture9> unrelated;
+        assert(SUCCEEDED(device->CreateTexture(2048,768,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&unrelated.p,nullptr)));
+        D3DLOCKED_RECT blank{};
+        assert(SUCCEEDED(unrelated->LockRect(0,&blank,nullptr,0)));
+        std::memset(blank.pBits,0,blank.Pitch*768);
+        unrelated->UnlockRect(0);
+        current=2;
+        selectSlot(0,5);
+        assert(promptSelect(unrelated.p)==unrelated.p);
+    }
+    unsigned tested=0, diagrams=0;
     for(const auto& t:targets){
         std::string path=std::string(argv[1])+"/";
         for(BYTE b:t.digest){char s[3];std::snprintf(s,sizeof s,"%02x",b);path+=s;}
@@ -127,10 +148,25 @@ int main(int argc,char** argv)
         if (alt==src.p){std::printf("Failed: %s\n",path.c_str());return 2;}
         assert(alt->GetLevelCount()==src->GetLevelCount());
         assert(SUCCEEDED(device->SetTexture(0,alt)));
-        input=0;assert(promptSelect(src.p)==src.p);
+        const bool diagram = t.width==1280 && (t.height==1635 || t.height==1636);
+        if (diagram) ++diagrams;
+        input=0;assert(promptSelect(src.p)==(diagram ? alt : src.p));
+        input=1;assert(promptSelect(src.p)==(diagram ? alt : src.p));
         input=2;selectSlot(1,3);assert(promptSelect(src.p)==src.p);
         selectSlot(0,13);assert(promptSelect(src.p)==alt);
         assert(SUCCEEDED(device->SetTexture(0,nullptr)));
+        if (t.width==2048 && t.height==768) {
+            Com<IDirect3DTexture9> decoded;
+            assert(SUCCEEDED(load(device.p,bytes.data(),t.size,UINT(-2),UINT(-2),1,0,D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED,1,1,0,nullptr,nullptr,&decoded.p)));
+            auto* replacement=promptSelect(decoded.p);
+            assert(replacement!=decoded.p);
+            assert(promptSelect(decoded.p)==replacement);
+            selectSlot(0,2);
+            assert(promptSelect(decoded.p)==decoded.p);
+            selectSlot(0,5);
+            assert(promptSelect(decoded.p)==replacement);
+        }
         auto after=pixels(alt,t);
         assert(before==pixels(src.p,t));
         unsigned totalChanged=0;
@@ -147,6 +183,7 @@ int main(int argc,char** argv)
         assert(totalChanged && after==before);
         ++tested;
     }
+    assert(diagrams == 8);
     std::printf("D3D9 textures checked: %u of %u\n",tested,static_cast<unsigned>(std::size(targets)));
     return tested==std::size(targets)?0:3;
 }

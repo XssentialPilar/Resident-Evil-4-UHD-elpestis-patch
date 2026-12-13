@@ -179,6 +179,34 @@ _shimSystemVolume:
 _shimMovieVolume:
     jmp _setMovieVolume
 
+    # The two activity checks use ECX as a byte offset and a local output.
+    .globl _shimCueActivity
+_shimCueActivity:
+    leal -4(%ebp), %edx
+    pushl %edx
+    pushl %ecx
+    call _queryCueActivity
+    addl $8, %esp
+    ret
+
+    # The caller reuses its index argument as the output of IXACT3Cue::GetState.
+    .globl _shimCueStatus
+_shimCueStatus:
+    leal 8(%ebp), %edx
+    pushl %edx
+    pushl %ecx
+    call _queryCueStatus
+    addl $8, %esp
+    ret
+
+    # ESI owns the slot. Native code still clears the index, flags and tags.
+    .globl _shimRetireCue
+_shimRetireCue:
+    pushl %esi
+    call _retireCue
+    addl $4, %esp
+    ret
+
     .globl _shimAudioTick
 _shimAudioTick:
     pushfl
@@ -379,6 +407,15 @@ _shimMoveWindow:
 #ifdef ELP_PS_PROMPTS
     # Keep the stock thiscall lookup and its single stack argument intact
     # when the active controller requires the localized Xbox 360 name.
+    .globl _shimFooter
+_shimFooter:
+    pushl 4(%esp)
+    call *_extrasFindString
+    pushl %eax
+    call _promptFooter
+    addl $4, %esp
+    ret $4
+
     .globl _shimControllerName
 _shimControllerName:
     pushl %ecx
@@ -404,6 +441,50 @@ _shimPromptLoad:
     jmp "_promptLoad@60"
 
     # Only the active texture changes, before both of GX's binding caches.
+    .macro selectTexture reg
+    pushl %eax
+    pushl %ecx
+    pushl %edx
+    pushl \reg
+    call _promptSelect
+    addl $4, %esp
+    movl %eax, \reg
+    popl %edx
+    popl %ecx
+    popl %eax
+    .endm
+
+    .globl _shimMenuTexture
+_shimMenuTexture:
+    movl 12(%ebp), %edi
+    movl %ecx, %ebx
+    selectTexture %edi
+    ret
+
+    .globl _shimPageTexture
+_shimPageTexture:
+    selectTexture %esi
+    cmpl 12(%eax), %esi
+    leal 12(%eax), %edi
+    ret
+
+    .globl _shimQuadTexture
+_shimQuadTexture:
+    movl %eax, %esi
+    .globl _shimSpriteTexture
+_shimSpriteTexture:
+    selectTexture %esi
+    movl _promptStateAddress, %edi
+    movl (%edi), %edi
+    ret
+
+    .globl _shimPanelTexture
+_shimPanelTexture:
+    selectTexture %ebx
+    movl _promptStateAddress, %esi
+    movl (%esi), %esi
+    ret
+
     .globl _shimPromptBind
 _shimPromptBind:
     pushl %ecx

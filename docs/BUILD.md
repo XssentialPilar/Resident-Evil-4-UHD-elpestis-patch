@@ -1,4 +1,4 @@
-# Build and verify v1.0.8
+# Build and verify v1.0.9
 
 ## Supported build
 
@@ -8,12 +8,12 @@ Use the original `Bin32/bio4.exe` from the 2014 Steam release (app ID `254700`).
 | --- | --- |
 | Original Steam executable | `19aed4af0ab06a748ff8744d45ac5580fcd6be6b6b7e944b1ab8822a00c8ee4a` |
 | Patched executable | `11366d510606648a92caeb3cb27a8216fdc011f60ec3908f67a2a32d0ea8efbd` |
-| Verified release loader | `cf185abeab16d03f142ca5bbc7699724ac4fab7f58bd989a1a779c583d34980e` |
+| Verified release loader | `f16531af6768ca8b1b564c783cd205ce04edd5c812a87cee235b069968b0a909` |
 | SDL x86 runtime | `2aee8bc9b9dc4fdb00890013ab872dbdd4f04c2c474f9d6f96c116835d0d6ef8` |
 | SDL license | `1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd` |
-| v1.0.8 Windows installer | `db22694003521320c68c21c013ce817eb1714e87245734d895eb1bfdf66c6691` |
+| v1.0.9 Windows installer | `8a1195027ad9ccecdd736b66c926ffed86e95c4776bdfecabf9fb3c3eab9e3a5` |
 
-The v1.0.8 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The v1.0.8 tag identifies the source for this installer. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
+The v1.0.9 installer contains the patched game executable, a restoration delta, the companion DLL, the x86 SDL runtime and its license. The v1.0.9 tag identifies the source for this installer. The builder uses your original executable as a local input in a temporary folder. Installation requires the Steam game's data directory and accepts a destination with missing or previously patched binaries.
 
 ## Build the installer
 
@@ -24,7 +24,7 @@ Set `$stockExe` to a copy of the original executable with the first SHA-256 in t
 ```powershell
 git clone https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch.git
 cd Resident-Evil-4-UHD-elpestis-patch
-git switch --detach v1.0.8
+git switch --detach v1.0.9
 $stockExe = 'C:\Path\To\Original\bio4.exe'
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 Get-FileHash -LiteralPath $stockExe -Algorithm SHA256
@@ -42,11 +42,11 @@ The compiler flags preserve the aspect model's scalar memory accesses and genera
 ## Verify the release installer
 
 ```powershell
-Get-FileHash .\dist\Elpestis-Patch-v1.0.8-Windows.exe -Algorithm SHA256
-python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.8-Windows.exe $stockExe
+Get-FileHash .\dist\Elpestis-Patch-v1.0.9-Windows.exe -Algorithm SHA256
+python tests/setup_roundtrip.py .\dist\Elpestis-Patch-v1.0.9-Windows.exe $stockExe
 ```
 
-To test upgrades, add --previous PATH for v1.0.6, --original107 PATH for the first v1.0.7 installer and --refreshed107 PATH for its SDL update. Keep the two v1.0.7 files in separate folders. Each upgrade runs with and without a restore point.
+To test upgrades, add `--previous PATH` for v1.0.6, `--original107 PATH` for the first v1.0.7 installer, `--refreshed107 PATH` for its SDL update and `--stable108 PATH` for v1.0.8. Keep the two v1.0.7 files in separate folders. Each upgrade runs with and without a restore point.
 
 The release test checks this guide's checksum table against the builder, then verifies the installer, engine, companion DLL, SDL runtime and license digests. It uses isolated directories, including a Unicode installation path, to check all 12 installer languages, installation with missing binaries or a missing original backup, overwriting foreign and read-only files, restoring displaced files, and repeated operations. It also checks game data and language, subtitle, and audio settings.
 
@@ -73,6 +73,8 @@ $inputs = python -c "from tools.build_release import LOADER_SOURCES as names; [p
 i686-w64-mingw32-clang++ -O2 -static -std=c++17 -municode -Isrc/options -Idist/test -DELP_PS_PROMPTS -DELP_PS_HID -Idist/test/include tests/options.cpp $inputs src/options/ps-hid.cpp src/options/ps-haptics.cpp -lbcrypt -lsetupapi -lole32 -luuid -lksguid -lcomctl32 -o dist/test/options.exe
 & ./dist/test/options.exe 'C:\Path\To\Patched\bio4.exe'
 ```
+
+The options test exercises concurrent menu sound queries and release, transient and persistent startup graphics errors, controller hints and right-stick input. See the [prompt guide](PLAYSTATION.md) for the separate Direct3D texture tests.
 
 The frame test runs the patched x86 routines with synthetic elapsed times. Its variable-rate profiles end during the oscillation so a stable recovery period cannot hide sustained slow motion. It also checks simultaneous animation blends, room entry timing, menu timers, and input repeat. A live gameplay test is still needed to evaluate how stutters look and feel.
 

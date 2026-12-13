@@ -1,4 +1,4 @@
-# Elpestis Patch v1.0.8 · Player guide
+# Elpestis Patch v1.0.9 · Player guide
 
 [Installation and recovery](../README.md#install-or-upgrade) · [Controller setup](CONTROLLERS.md) · [Frame-time results](#frame-time-results) · [Build and tests](BUILD.md)
 
@@ -56,11 +56,17 @@ In **Options → Languages**, choose English, German, French, Spanish, Italian, 
 
 The installer has its own language selector. It supports English, Spanish, French, German, Italian, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, Traditional Chinese, Russian, and Polish.
 
+## Menu stability and startup diagnostics
+
+Changing languages at the title screen now skips the confirmation sound while the game reloads its resources. The audio mixer also stops querying a menu sound once the engine starts releasing it. These changes address a crash during language switching.
+
+During startup, the patch retries a failed texture load, shader compilation or vertex shader creation once. If a retry occurs, check `Bin32/elpestis-startup.log` for the affected stage and both result codes. A second failure returns control to the game's normal error handler. If the game closes before reaching the title screen, include the relevant lines with your issue report when available.
+
 ## Frame-time results
 
 The [frame test](../tests/frame-pacing.cpp) runs the clock routines from the patched executable with controlled frame durations. Each row ends after 200 repetitions, without a steady interval at the end to let the simulation catch up.
 
-| Frame sequence in milliseconds | Elapsed time | Simulated in v1.0.5 | Simulated in v1.0.8 | Peak lag in v1.0.8 |
+| Frame sequence in milliseconds | Elapsed time | Simulated in v1.0.5 | Simulated in v1.0.9 | Peak lag in v1.0.9 |
 | --- | ---: | ---: | ---: | ---: |
 | 85, 5, 5, 5 | 20.000 s | 12.182 s | 20.000 s | 0.00 ms |
 | 120, 4, 4, 4 | 26.400 s | 12.311 s | 26.400 s | 20.00 ms |

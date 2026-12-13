@@ -1,4 +1,4 @@
-# PlayStation prompts · v1.0.8
+# PlayStation prompts · v1.0.9
 
 The Windows installer includes the PS4-style button artwork in the companion DLL. Use a supported controller to switch prompts while playing or browsing the menus. The patch keeps your button assignments and supports all three native layouts.
 
@@ -6,7 +6,7 @@ See [PlayStation controller support](CONTROLLERS.md) for device routing, USB and
 
 ## Behavior
 
-* The active gamepad chooses the presentation. The Controls row, its help text and the reload hint follow the selected game language. Mouse movement restores mouse legends and keeps the last gamepad's name. An Xbox input returns both controller strings to the game's own localization lookup.
+* The active gamepad chooses the presentation. The Controls row, its help text and the reload hint follow the selected game language. Mouse movement restores mouse legends and keeps the last gamepad's name and layout diagram. Options and Brightness show the active device's confirm and back buttons where the stock interface uses Enter and Esc. An Xbox input returns both controller strings to the game's own localization lookup.
 * DirectInput matches the active product GUID against a catalog of Sony, licensed and adapter IDs. The HID module also assigns supported PlayStation controllers to free input slots. For XInput the game provides the slot that changed. The companion queries [Steam Input](https://partner.steamgames.com/doc/api/ISteamInput#GetControllerForGamepadIndex) for the handle and device type on that slot. The last active input determines which icons are shown.
 * A mapper that exposes only an anonymous virtual Xbox controller can hide the physical model. In Bin32/dinput8.ini under [CONTROLLER], PromptStyle=auto is the default. PromptStyle=playstation forces the PlayStation set for all gamepads. PromptStyle=original disables the replacement. Restart after editing the file. Changing pads during play requires no restart.
 * PromptTrace=1 enables diagnostic records in dinput8.ini.prompts.log next to the DLL. The normal setting is off.
@@ -21,7 +21,7 @@ The [per-slot and per-product overrides](CONTROLLERS.md#local-settings) change w
 
 The resource manifest records SHA-256, dimensions, positions and source offsets. There are 120 distinct mixed or individual prompt textures, 70 instruction textures, 8 control diagrams, 8 controller help textures and 14 tutorial examples. Multiple locales and quality levels can share the same binary. The pack retains per-layout callouts and per-lesson highlights. Text, keyboard pages, ordinary scene textures and game logic remain under game control.
 
-The companion prepares the alternate during texture creation. Both native texture-binding paths select the appropriate resource before the game's binding cache. Alternate lifetimes follow their Direct3D owners. This trades some load time and texture memory for a switch that requires no decoding or debounce timer. A failed conversion or an unknown texture keeps the original artwork. Other texture packs require a separate manifest. All supported devices use the supplied PS4-style drawings.
+The companion prepares the alternate during texture creation. The menu, sprite and gameplay renderers select the appropriate resource before the game caches its texture binding. For a decoded menu font without a pack header, the patch checks the atlas dimensions and samples all four face buttons before creating an alternate. Alternate lifetimes follow their Direct3D owners. This trades some load time and texture memory for a switch that requires no decoding or debounce timer. A failed conversion or an unknown texture keeps the original artwork. Other texture packs require a separate manifest. All supported devices use the supplied PS4-style drawings.
 
 ## Optional artwork rebuild and device tests
 

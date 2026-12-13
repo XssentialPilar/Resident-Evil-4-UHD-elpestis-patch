@@ -2,7 +2,7 @@
 
 *Spes in Peste* · A community patch by Diego Porro for **Resident Evil 4 (2005)**, Steam UHD edition.
 
-[**Download v1.0.8 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.8/Elpestis-Patch-v1.0.8-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.8) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.8/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
+[**Download v1.0.9 for Windows**](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.9/Elpestis-Patch-v1.0.9-Windows.exe) · [Release notes](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/tag/v1.0.9) · [SHA-256](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.9/SHA256SUMS.txt) · [Build from source](docs/BUILD.md)
 
 **Elpestis automatically adapts the camera and interface to any aspect ratio the game can render.** It preserves the original 16:9 view without cropping, stretching, or squashing the image. The patch reads the active resolution and adjusts the layout for you, so there's no aspect ratio preset to select or HUD scale to configure.
 
@@ -12,11 +12,13 @@
 
 Elpestis also adjusts gameplay timing when frame rates fluctuate, models sound passing through openings and adds settings to the game's own **Options** menu.
 
-**Controller crash fix in v1.0.8.** Moving the right stick could close the game unexpectedly, even with the default dead zone. Close RE4 and choose **Install or repair the patch** over your existing installation. Both v1.0.7 builds are supported. Your settings are preserved.
+**New in v1.0.9** — The Controls diagram follows the last active gamepad across all three layouts. Options and Brightness switch their button hints as you change input devices. This update also fixes a menu audio crash during language changes and adds diagnostics for early graphics failures.
+
+To update from v1.0.8 or either v1.0.7 build, close RE4 and choose **Install or repair the patch**. Your settings are preserved.
 
 ## Install or upgrade
 
-1. Close the game and run [Elpestis-Patch-v1.0.8-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.8/Elpestis-Patch-v1.0.8-Windows.exe).
+1. Close the game and run [Elpestis-Patch-v1.0.9-Windows.exe](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/releases/download/v1.0.9/Elpestis-Patch-v1.0.9-Windows.exe).
 2. Choose your language and select the Steam folder containing `BIO4`. To find it, open **Steam → Library → Resident Evil 4 (2005) → Manage → Browse local files**.
 3. Choose **Install or repair the patch**. You can install over an earlier version.
 4. Start the game from Steam and open **Options**.
@@ -36,7 +38,7 @@ Connect your controller to Windows, then press a button in RE4. The game switche
 
 Hold **L2** to use motion input and release it to recenter. If the symbols change but motion or feedback is missing, check whether Steam Input or a mapper is handling the pad. [Connection and settings guide](docs/CONTROLLERS.md) · [Button artwork and layouts](docs/PLAYSTATION.md)
 
-The input tests used six virtual profiles. Physical USB and Bluetooth testing is still pending.
+Input tests cover six virtual profiles. The final build still needs in-game testing across physical controllers, USB and Bluetooth. See the [prompt guide](docs/PLAYSTATION.md) if a mapper hides the controller model.
 
 ## How the picture fits your monitor
 
@@ -90,4 +92,4 @@ Run the installer again with the game closed.
 
 The offline installer targets Windows 7 and later and supports [12 languages](docs/FEATURES.md#languages). Steam and the game have separate system requirements.
 
-[Exact installer source](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/v1.0.8) · [Source and test guide](docs/BUILD.md) · [Third-party notices](NOTICE.md) · [Report an issue](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/issues)
+[Exact installer source](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/tree/v1.0.9) · [Source and test guide](docs/BUILD.md) · [Third-party notices](NOTICE.md) · [Report an issue](https://github.com/XssentialPilar/Resident-Evil-4-UHD-elpestis-patch/issues)

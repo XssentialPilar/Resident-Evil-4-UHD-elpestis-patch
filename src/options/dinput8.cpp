@@ -7,6 +7,7 @@
 #include <iterator>
 
 struct IUnknown;
+bool prepareStartupGraphics(BYTE* image);
 
 namespace {
 constexpr DWORD nativeChecksum = 0x8c076b;
@@ -70,7 +71,7 @@ BOOL CALLBACK initialize(PINIT_ONCE, PVOID, PVOID*)
     std::wcscpy(name + 1, L"dinput8.ini");
     if (isSupportedNativeImage(image)) {
         if (status != INVALID_HANDLE_VALUE) {
-            constexpr char header[] = "Elpestis Patch v1.0.8\r\n";
+            constexpr char header[] = "Elpestis Patch v1.0.9\r\n";
             DWORD written;
             WriteFile(status, header, sizeof(header) - 1, &written, nullptr);
         }
@@ -93,8 +94,16 @@ Function real(const char* name)
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 {
-    if (reason == DLL_PROCESS_ATTACH)
+    if (reason == DLL_PROCESS_ATTACH) {
         self = instance;
+        auto* image = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
+        if (image && isSupportedNativeImage(image)) {
+            wchar_t path[MAX_PATH];
+            DWORD n = GetModuleFileNameW(nullptr,path,MAX_PATH);
+            const auto* exe = n && n < MAX_PATH ? std::wcsrchr(path,L'\\') : nullptr;
+            if (exe && !_wcsicmp(exe+1,L"bio4.exe")) prepareStartupGraphics(image);
+        }
+    }
     return TRUE;
 }
 

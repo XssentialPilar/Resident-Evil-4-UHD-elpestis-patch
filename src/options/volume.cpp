@@ -122,6 +122,68 @@ float effectPower()
 }
 }
 
+namespace {
+// XACT cues have no AddRef. Protect each slot until GetState returns. Detach
+// under the same lock, then call Destroy outside it so callbacks can reenter.
+SRWLOCK cueLocks[96]{};
+constexpr unsigned cueStride = 24;
+struct CueMethods {
+    void* prefix[2];
+    HRESULT (WINAPI *state)(void*, DWORD*);
+    HRESULT (WINAPI *destroy)(void*);
+};
+
+HRESULT readCueState(DWORD index, void* expected, DWORD* output)
+{
+    if (index >= std::size(cueLocks)) return E_FAIL;
+    auto* owner = game<void* volatile*>(cueTable + index * cueStride + 8);
+    auto* lock = &cueLocks[index];
+    AcquireSRWLockExclusive(lock);
+    HRESULT result = E_FAIL;
+    void* object = *owner;
+    if (!object || (expected && expected != object)) {
+        // An activity check treats an empty slot as inactive. A stale status
+        // check must not return -1 or STOPPED for a newly allocated cue: the
+        // caller would immediately destroy the successor by its slot number.
+        if (!expected || object) {
+            *output = 0;
+            result = S_OK;
+        }
+    } else {
+        auto* methods = *static_cast<CueMethods**>(object);
+        if (methods && methods->state) result = methods->state(object, output);
+        else InterlockedCompareExchangePointer(owner, nullptr, object);
+    }
+    ReleaseSRWLockExclusive(lock);
+    return result;
+}
+}
+
+extern "C" HRESULT __cdecl queryCueStatus(void* object, DWORD* indexAndState)
+{
+    if (!object || !indexAndState) return E_FAIL;
+    return readCueState(*indexAndState, object, indexAndState);
+}
+
+extern "C" HRESULT __cdecl queryCueActivity(DWORD offset, DWORD* output)
+{
+    if (offset % cueStride || !output) return E_FAIL;
+    return readCueState(offset / cueStride, nullptr, output);
+}
+
+extern "C" void __cdecl retireCue(BYTE* slot)
+{
+    const auto offset = reinterpret_cast<uintptr_t>(slot) - game<uintptr_t>(cueTable);
+    if (offset >= std::size(cueLocks) * cueStride || offset % cueStride) return;
+    auto* lock = &cueLocks[offset / cueStride];
+    AcquireSRWLockExclusive(lock);
+    void* object = InterlockedExchangePointer(reinterpret_cast<void* volatile*>(slot + 8), nullptr);
+    ReleaseSRWLockExclusive(lock);
+    if (!object) return;
+    auto* methods = *static_cast<CueMethods**>(object);
+    if (methods && methods->destroy) methods->destroy(object);
+}
+
 void initVolumeOptions(BYTE* executable, const wchar_t* settingsPath)
 {
     image = executable;

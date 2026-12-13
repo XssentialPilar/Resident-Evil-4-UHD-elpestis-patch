@@ -1,4 +1,5 @@
 #include "extras.h"
+#include "startup-graphics.h"
 #ifdef ELP_PS_HID
 #include "ps-hid.h"
 #endif
@@ -21,6 +22,7 @@ extern "C" void nativeControlRows();
 extern "C" const char* nativeControlHint(BYTE*, unsigned, const char*);
 extern "C" int nativeControlAdjust(BYTE*);
 extern "C" void shimKnife();
+extern "C" HRESULT __cdecl queryCueStatus(void*, DWORD*);
 extern "C" volatile LONG extrasMask;
 
 namespace {
@@ -119,6 +121,11 @@ void stub(DWORD address)
     use<DWORD>(code + 1) = reinterpret_cast<DWORD>(target) - reinterpret_cast<DWORD>(code + 5);
 }
 
+DWORD* __cdecl testEffect(unsigned, ...) {
+    static DWORD effect[6]{};
+    return effect;
+}
+
 void __thiscall clearPage(BYTE*, int, int) {}
 void __thiscall setup(BYTE* nativeMenu, int, int, int, int, int, int limit)
 {
@@ -207,6 +214,65 @@ BOOL __cdecl aimOriginal() { return FALSE; }
 bool __cdecl reloadOriginal() { return false; }
 bool __thiscall weaponCanReload(const BYTE*) { return canReload; }
 
+unsigned attempts, failures;
+HRESULT WINAPI fakeCompile(const char*,UINT,const D3DXMACRO*,ID3DXInclude*,const char*,const char*,DWORD flags,
+                           ID3DXBuffer**,ID3DXBuffer**,ID3DXConstantTable**)
+{
+    check(flags == (attempts ? D3DXSHADER_SKIPOPTIMIZATION : 0),"Only a retry may change optimization");
+    return attempts++ < failures ? E_FAIL : S_OK;
+}
+HRESULT WINAPI fakeTexture(IDirect3DDevice9*,const char*,UINT w,UINT h,UINT,DWORD,D3DFORMAT,D3DPOOL,
+                           DWORD,DWORD,D3DCOLOR,D3DXIMAGE_INFO*,PALETTEENTRY*,IDirect3DTexture9**)
+{
+    check(w==256 && h==256,"Startup texture dimensions");
+    return attempts++ < failures ? E_FAIL : S_OK;
+}
+HRESULT WINAPI fakeVertex(IDirect3DDevice9*, const DWORD*, IDirect3DVertexShader9**)
+{
+    return attempts++ < failures ? D3DERR_DEVICELOST : S_OK;
+}
+void checkStartup()
+{
+    auto* first = at(0x94c050);
+    auto* last = at(0x97f3d8);
+    *last ^= 1;
+    check(!startup::prepare(image) && *first==0xe8 && first[1]==0x8d,"Unrecognized sites remain unmodified");
+    *last ^= 1;
+    check(startup::prepare(image),"Install early graphics recovery on the relocated test image");
+    auto target = [](DWORD addr) {
+        BYTE* p = at(addr);
+        check(*p==0xe8,"Startup call opcode");
+        return reinterpret_cast<uintptr_t>(p+5) + use<DWORD>(p+1);
+    };
+    check(target(0x94c050)==reinterpret_cast<uintptr_t>(startup::texture) &&
+          target(0x97f396)==reinterpret_cast<uintptr_t>(startup::compile) &&
+          target(0x97f433)==reinterpret_cast<uintptr_t>(startup::compile) &&
+          *last==0x56 && target(0x97f3d9)==reinterpret_cast<uintptr_t>(startup::vertex) &&
+          last[8]==0x90,"Startup targets and device argument");
+    use<decltype(&fakeCompile)>(at(0x1710d14))=fakeCompile;
+    use<decltype(&fakeTexture)>(at(0x1710d1c))=fakeTexture;
+    uintptr_t methods[92]{};
+    methods[91]=reinterpret_cast<uintptr_t>(fakeVertex);
+    auto* table=methods;
+    auto* device=reinterpret_cast<IDirect3DDevice9*>(&table);
+    for (failures=0; failures<=2; ++failures) {
+        auto validate=[](HRESULT result) {
+            check((failures==2)==FAILED(result) && attempts==(failures ? 2u : 1u),
+                  "One retry on failure, no retry on success");
+        };
+        attempts=0;
+        auto* stale = reinterpret_cast<ID3DXBuffer*>(uintptr_t(1));
+        validate(startup::compile("x",1,nullptr,nullptr,"main","vs_3_0",0,nullptr,&stale,nullptr));
+        check(!stale, "Compiler retries never release a preexisting error pointer");
+        attempts=0;
+        validate(startup::texture(device,"test",256,256,1,0,D3DFMT_UNKNOWN,D3DPOOL_MANAGED,
+                                  0,0,0,nullptr,nullptr,nullptr));
+        attempts=0;
+        validate(startup::vertex(device,nullptr,nullptr));
+    }
+    std::puts("PASS re-based graphics startup, normal loads, transient and persistent failures");
+}
+
 void load(const std::vector<BYTE>& file)
 {
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(file.data());
@@ -266,6 +332,7 @@ int wmain(int argc, wchar_t** argv)
     check(bool(in), "Read the verified executable");
     const std::vector<BYTE> file{std::istreambuf_iterator<char>(in), {}};
     load(file);
+    checkStartup();
 
     wchar_t folder[MAX_PATH], ini[MAX_PATH];
     check(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"re4", 0, ini) && DeleteFileW(ini),
@@ -288,6 +355,93 @@ int wmain(int argc, wchar_t** argv)
     };
 #endif
     check(installExtras(image, ini, INVALID_HANDLE_VALUE), "Install on the re-based image");
+    {
+        auto status = reinterpret_cast<int (__cdecl*)(unsigned)>(at(0x97a830));
+        using State = HRESULT (WINAPI*)(void*,DWORD*);
+        State methods[4]{};
+        auto* table = methods;
+        auto& cue = use<void*>(at(0x127b898));
+        auto& live = use<DWORD>(at(0x127b89c));
+        auto& tag = use<DWORD>(at(0x127b8a4));
+        live = 1;
+        tag = 0;
+        cue = &table;
+        check(status(0) == -1 && !cue, "Retired cue with a missing GetState is detached");
+        cue = &table;
+        methods[2] = [](void*, DWORD* out) WINAPI -> HRESULT { *out = 4; return S_OK; };
+        check(status(0) == 4 && cue == &table, "Valid cue uses native output storage");
+        methods[2] = [](void*, DWORD*) WINAPI -> HRESULT { return E_FAIL; };
+        check(status(0) == -1 && cue == &table, "Ordinary failures keep native cleanup");
+        cue = nullptr;
+        live = 0;
+        check(status(0) == -1, "Empty slot skips the method call");
+        static HANDLE reading = CreateEventW(nullptr,TRUE,FALSE,nullptr);
+        static HANDLE resume = CreateEventW(nullptr,TRUE,FALSE,nullptr);
+        static HANDLE stopping = CreateEventW(nullptr,TRUE,FALSE,nullptr);
+        static LONG destroyed;
+        check(reading && resume && stopping, "Cue concurrency events");
+        struct Methods {
+            State prefix[2];
+            State query;
+            HRESULT (WINAPI *destroy)(void*);
+        } callbacks{{}, [](void*, DWORD* out) WINAPI -> HRESULT {
+            SetEvent(reading);
+            check(WaitForSingleObject(resume,3000)==WAIT_OBJECT_0, "Cue read released");
+            *out = 4;
+            return S_OK;
+        }, [](void*) WINAPI -> HRESULT {
+            check(!use<void*>(at(0x127b898)), "Cue detached before Destroy");
+            InterlockedIncrement(&destroyed);
+            return S_OK;
+        }};
+        auto* vtable = &callbacks;
+        cue = &vtable;
+        live = 1;
+        HANDLE threads[] = {
+            CreateThread(nullptr,0,[](void*) WINAPI -> DWORD {
+                return reinterpret_cast<int (__cdecl*)(unsigned)>(at(0x97a830))(0);
+            },nullptr,0,nullptr), nullptr
+        };
+        check(WaitForSingleObject(reading,3000)==WAIT_OBJECT_0, "Native query in progress");
+        threads[1] = CreateThread(nullptr,0,[](void*) WINAPI -> DWORD {
+            SetEvent(stopping);
+            reinterpret_cast<void (__cdecl*)(BYTE*)>(at(0x97b310))(at(0x127b890));
+            return 0;
+        },nullptr,0,nullptr);
+        check(WaitForSingleObject(stopping,3000)==WAIT_OBJECT_0 &&
+              WaitForSingleObject(threads[1],40)==WAIT_TIMEOUT && !destroyed,
+              "Destroy waits for live GetState");
+        SetEvent(resume);
+        DWORD result = 0;
+        check(WaitForMultipleObjects(2,threads,TRUE,3000)==WAIT_OBJECT_0 &&
+              GetExitCodeThread(threads[0],&result) && result==4 && destroyed==1 && !live && !cue,
+              "Concurrent menu cleanup completes once");
+        for (auto h : {threads[0],threads[1],reading,resume,stopping}) CloseHandle(h);
+        DWORD index=0;
+        cue = &table;
+        check(queryCueStatus(&vtable,&index)==S_OK && index==0 && cue==&table,
+              "Stale reader cannot trigger native destruction of its successor");
+        stub<testEffect>(0x402bb7);
+        stub<testEffect>(0x40c540);
+        FlushInstructionCache(GetCurrentProcess(), image, 0x1388000);
+        const auto active = reinterpret_cast<int (__cdecl*)(unsigned)>(at(0x97a700));
+        const auto byTag = reinterpret_cast<int (__cdecl*)(unsigned,unsigned)>(at(0x97a790));
+        use<WORD>(at(0x127b894))=0;
+        use<WORD>(at(0x127b8a0))=0;
+        live=1;
+        tag=0;
+        methods[2] = [](void*, DWORD* out) WINAPI -> HRESULT { *out = 8; return S_OK; };
+        check(active(0)==1 && byTag(0,0)==1 && byTag(0,1)==0, "Both activity readers retain native filters");
+        methods[2] = [](void*, DWORD* out) WINAPI -> HRESULT { *out = 32; return S_OK; };
+        check(active(0)==0 && byTag(0,0)==0 && status(0)==32 &&
+              reinterpret_cast<int (__cdecl*)(unsigned)>(at(0x97aed0))(0)==1, "Stopped state retains native bits");
+        cue=nullptr;
+        check(active(0)==0 && byTag(0,0)==0, "Empty slots remain inactive");
+        live=0;
+        cue = nullptr;
+        check(reinterpret_cast<int (__cdecl*)(unsigned)>(at(0x97aed0))(0)==1, "Secondary state path");
+        std::puts("PASS concurrent cue cleanup, missing callback and stale reader during menu reload");
+    }
 #ifdef ELP_PS_HID
     XINPUT_STATE slotState{};
     XINPUT_VIBRATION vibration{1,2};
@@ -487,7 +641,15 @@ int wmain(int argc, wchar_t** argv)
 
     use<BYTE>(at(0xc79a99)) = 1;
     use<DWORD>(work + 0x5024) = 0x8000;
-    requestGameLanguage(8);
+    extrasEnter(6);
+    pressed = 0;
+    extrasFrame(state);
+    pressed = left;
+    extrasFrame(state);
+    const auto beforeReload = changeSounds;
+    pressed = confirm;
+    extrasFrame(state);
+    check(changeSounds == beforeReload, "No new confirmation cue during title teardown");
     present();
     check(closedOptions == 1 && use<DWORD>(work + 0x54) == 0x04000000,
           "The title path requests the native in-process reload");

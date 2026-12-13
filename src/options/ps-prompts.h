@@ -19,5 +19,6 @@ void initPrompts(unsigned char* image, const wchar_t* ini);
 bool psActive();
 const char* psControllerText(unsigned language, bool hint);
 const char* psControlHelp(unsigned language);
-extern "C" void shimPromptLoad(), shimPromptBind(), shimPromptState(), shimPromptInput(), shimDirectPad(), shimControllerName();
+extern "C" void shimMenuTexture(), shimPageTexture(), shimSpriteTexture(), shimPanelTexture(), shimQuadTexture();
+extern "C" void shimFooter(), shimPromptLoad(), shimPromptBind(), shimPromptState(), shimPromptInput(), shimDirectPad(), shimControllerName();
 #endif
